@@ -1,0 +1,44 @@
+{
+  "name": "docent",
+  "version": "0.1.0",
+  "description": "Open source MCP server that gives AI coding assistants accurate, up-to-date API docs from official llms.txt sources.",
+  "license": "MIT",
+  "author": "D-K-P",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/D-K-P/docent.git"
+  },
+  "homepage": "https://github.com/D-K-P/docent",
+  "type": "module",
+  "bin": {
+    "docent": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "registry.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsc --watch",
+    "test": "node --test --import tsx 'test/**/*.test.ts'",
+    "typecheck": "tsc --noEmit",
+    "validate-registry": "node --import tsx scripts/validate-registry.ts",
+    "prepublishOnly": "pnpm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  },
+  "packageManager": "pnpm@9.0.0"
+}

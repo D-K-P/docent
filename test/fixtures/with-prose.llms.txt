@@ -1,0 +1,26 @@
+# Anthropic-style API
+
+This file provides an overview of the documentation. Some vendors include
+prose, tables, and even inline content between the structured sections.
+
+## Root URL
+
+Console (requires login)
+
+https://platform.example.com
+
+## Available Languages
+
+The full documentation is available in the following languages:
+
+- English (en) - 1262 pages - /docs - Content included below
+- German (de) - 133 pages - /docs/de - Visit website for content
+
+## Docs
+
+- [API Reference](https://docs.example.com/api-reference): Full reference with all endpoints.
+- [Pricing](https://docs.example.com/pricing): Per-model token pricing.
+
+## Guides
+
+- [Tool use](https://docs.example.com/tool-use): How to define tools and handle calls.

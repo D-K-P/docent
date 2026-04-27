@@ -1,0 +1,15 @@
+# Fence Test
+
+> Code blocks must not produce link entries even if their contents look like markdown links.
+
+## Docs
+
+- [Real link](https://example.com/real): A real entry.
+
+```ts
+// This block should be ignored.
+- [Fake link](https://evil.example/fake): Should NOT be parsed.
+## Fake Section
+```
+
+- [Another real link](https://example.com/another)

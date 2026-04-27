@@ -1,0 +1,7 @@
+Some random prose without a heading.
+
+A line that is not a link.
+
+- Not a link, just a list item.
+- [No closing bracket(https://example.com/broken)
+- [Valid](https://example.com/valid): One valid link still parses.

@@ -1,0 +1,14 @@
+# Acme API
+
+> Acme API: a fictional doc index used to verify docent's parser against the canonical llms.txt shape.
+
+## Docs
+
+- [Quickstart](https://acme.example/docs/quickstart): Get up and running in 5 minutes.
+- [Authentication](https://acme.example/docs/auth): API keys, scopes, rotation.
+- [Rate limits](https://acme.example/docs/limits)
+
+## SDKs
+
+- [Node.js](https://acme.example/docs/sdk/node): Install and configure the official Node SDK.
+- [Python](https://acme.example/docs/sdk/python)

@@ -1,0 +1,47 @@
+{
+  "anthropic": {
+    "name": "Anthropic Claude API",
+    "description": "Claude models, Messages API, tool use, streaming, vision, prompt caching, batch, files, citations, agent SDK.",
+    "llms_txt_url": "https://docs.anthropic.com/llms.txt",
+    "approved_domains": ["docs.anthropic.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://docs.anthropic.com"
+  },
+  "trigger-dev": {
+    "name": "Trigger.dev",
+    "description": "Open source background jobs framework with retries, queues, schedules, realtime, and AI agent patterns.",
+    "llms_txt_url": "https://trigger.dev/docs/llms.txt",
+    "approved_domains": ["trigger.dev"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://trigger.dev/docs"
+  },
+  "fal-ai": {
+    "name": "fal.ai",
+    "description": "Generative AI inference platform: image, video, audio, and 3D models with serverless GPU and a unified API.",
+    "llms_txt_url": "https://fal.ai/docs/llms.txt",
+    "approved_domains": ["fal.ai"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://fal.ai/docs"
+  },
+  "exa": {
+    "name": "Exa",
+    "description": "Neural search API for the web with content retrieval, highlights, structured outputs, and entity-matching pipelines.",
+    "llms_txt_url": "https://docs.exa.ai/llms.txt",
+    "approved_domains": ["docs.exa.ai", "exa.ai"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://docs.exa.ai"
+  },
+  "n8n": {
+    "name": "n8n",
+    "description": "Workflow automation platform with 400+ integrations, custom nodes, self-hosting, credentials, and a public REST API.",
+    "llms_txt_url": "https://docs.n8n.io/llms.txt",
+    "approved_domains": ["docs.n8n.io"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://docs.n8n.io"
+  }
+}
