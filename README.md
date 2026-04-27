@@ -96,7 +96,7 @@ In **Cursor** (`~/.cursor/mcp.json`):
 }
 ```
 
-Restart your editor. docent is now exposed as three tools.
+Restart your editor. docent is now exposed as four tools.
 
 ## Project config (optional)
 
@@ -112,9 +112,11 @@ If absent, every registered API is in scope.
 
 ## Tools
 
+docent exposes four MCP tools. The discipline is **progressive narrowing**: each call returns a small payload and points to what to read next, so you stop pulling whole pages.
+
 ### `list_apis`
 
-Returns every API in scope, with name and description. No network call.
+No network call. Returns each in-scope API's slug, name, description, and homepage.
 
 ```json
 {
@@ -129,9 +131,16 @@ Returns every API in scope, with name and description. No network call.
 }
 ```
 
-### `get_api_index(api)`
+### `get_api_index(api, { section?, query? })`
 
-Fetches the API's `llms.txt` and returns a parsed index:
+Fetches the API's `llms.txt` once per session and returns a structured index.
+
+- No params → table of contents: section names + entry counts. Even a 1,200-entry index stays small.
+- `section` → entries within that section (case-insensitive).
+- `query` → whitespace-separated tokens; AND-match across title/section/description.
+- Both → scope a query to one section.
+
+Filtered responses are capped at 100 entries with `truncated: true` when applicable.
 
 ```json
 {
@@ -139,31 +148,56 @@ Fetches the API's `llms.txt` and returns a parsed index:
   "source": "https://docs.anthropic.com/llms.txt",
   "title": "Anthropic Developer Documentation",
   "summary": "...",
-  "entries": [
-    {
-      "section": "Messages",
-      "title": "Tool use",
-      "url": "https://docs.anthropic.com/en/docs/tool-use",
-      "description": "How to define tools and handle calls."
-    }
+  "totalEntries": 1231,
+  "sections": [
+    { "name": "Messages", "count": 18 },
+    { "name": "Tool use", "count": 12 }
   ]
 }
 ```
 
-Cached in memory for the lifetime of the MCP session.
+### `get_page_outline(api, url)`
 
-### `get_api_page(api, url)`
+Fetches one docs page and returns:
 
-1. Validates `url` host ∈ registry entry's `approved_domains`.
-2. Fetches the URL.
-3. Scans for prompt-injection patterns. Refuses on hit.
-4. Wraps in Spotlighting:
+- `title`, `description` — from frontmatter (markdown) or `<title>` / `<meta>` (HTML).
+- `metadata` — full frontmatter (e.g. `since`, `tags`, `version`). Often the answer is here.
+- `outline` — heading tree as `[{ heading_path, level, tokens_est }]`. **No body text.**
 
+```json
+{
+  "api": "n8n",
+  "url": "https://docs.n8n.io/integrations/builtin/cluster-nodes/root-nodes/n8n-nodes-langchain.agent/",
+  "title": "AI Agent",
+  "description": "Build agents that decide which tools to call and when.",
+  "metadata": { "since": "1.82.0" },
+  "outline": [
+    { "heading_path": "AI Agent",                   "level": 1, "tokens_est": 80 },
+    { "heading_path": "AI Agent > Agent type",      "level": 2, "tokens_est": 320 },
+    { "heading_path": "AI Agent > Memory",          "level": 2, "tokens_est": 210 }
+  ]
+}
 ```
-<docent:doc api="Anthropic Claude API" source="https://docs.anthropic.com/en/docs/tool-use" tier="official" fetched_at="2026-04-26T10:00:00.000Z">
-...page content...
-</docent:doc>
+
+### `get_page_chunk(api, url, heading_path, { part? })`
+
+Returns one section's prelude text wrapped in `<docent:doc>`, plus four-direction navigation. There is **no full-page fetch** — to read more, follow the references.
+
+```json
+{
+  "heading_path": "AI Agent > Agent type",
+  "text": "<docent:doc api=\"n8n\" source=\"…\" tier=\"official\" fetched_at=\"…\">Prior to v1.82.0, the AI Agent had a setting…</docent:doc>",
+  "tokens": 320,
+  "parent":      { "heading_path": "AI Agent",                "preview": "The AI Agent node lets you…" },
+  "prev_sibling": null,
+  "next_sibling": { "heading_path": "AI Agent > Memory",      "preview": "Agents can use memory…" },
+  "children": [
+    { "heading_path": "AI Agent > Agent type > Tools Agent",  "preview": "All AI Agent nodes now work as a Tools Agent…" }
+  ]
+}
 ```
+
+Long sections split into 1-indexed `part`s of ~800 tokens each. Pass `part: 2` to advance.
 
 ## Registry
 

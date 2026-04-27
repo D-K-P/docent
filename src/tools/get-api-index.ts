@@ -77,9 +77,19 @@ function summarizeSections(entries: ReadonlyArray<IndexEntry>): SectionSummary[]
   return order.map((name) => ({ name, count: counts.get(name)! }));
 }
 
-function matchesQuery(entry: IndexEntry, tokens: ReadonlyArray<string>): boolean {
-  const haystack = `${entry.section} ${entry.title} ${entry.description}`.toLowerCase();
-  return tokens.every((t) => haystack.includes(t));
+function scoreQuery(
+  entry: IndexEntry,
+  tokens: ReadonlyArray<string>,
+): number {
+  // The URL is in the haystack on purpose: many vendors ship llms.txt with
+  // bare `- [Title](URL)` lines (no descriptions), and the URL path carries
+  // semantic structure the title doesn't (e.g. `/integrations/.../qdrant/`).
+  const haystack = `${entry.section} ${entry.title} ${entry.description} ${entry.url}`.toLowerCase();
+  let score = 0;
+  for (const t of tokens) {
+    if (haystack.includes(t)) score++;
+  }
+  return score;
 }
 
 export async function getApiIndex({
@@ -167,7 +177,12 @@ export async function getApiIndex({
   if (query) {
     const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (tokens.length > 0) {
-      filtered = filtered.filter((e) => matchesQuery(e, tokens));
+      const scored = filtered
+        .map((entry) => ({ entry, score: scoreQuery(entry, tokens) }))
+        .filter((s) => s.score > 0);
+      // Stable sort: higher score first; ties keep original index order.
+      scored.sort((a, b) => b.score - a.score);
+      filtered = scored.map((s) => s.entry);
     }
   }
 
