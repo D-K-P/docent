@@ -7,9 +7,11 @@ import { searchDocPages } from "../src/tools/search-doc-pages.ts";
 import { getPageOutline } from "../src/tools/get-page-outline.ts";
 import { getPageSection } from "../src/tools/get-page-section.ts";
 import { getPageFull } from "../src/tools/get-page-full.ts";
+import { searchSitePages } from "../src/tools/search-site-pages.ts";
 import { ToolError } from "../src/tool-error.ts";
 import type { IndexCache } from "../src/index-pipeline.ts";
 import type { PageCache } from "../src/page-pipeline.ts";
+import type { SitemapCache } from "../src/sitemap-pipeline.ts";
 
 const registry: Registry = {
   acme: {
@@ -655,6 +657,89 @@ describe("getPageFull", () => {
           fetcher: async () => "should never run",
         }),
       /Refusing to fetch/,
+    );
+  });
+});
+
+describe("searchSitePages", () => {
+  const sitemapRegistry: Registry = {
+    ...registry,
+    "ai-sdk": {
+      name: "Vercel AI SDK",
+      description: "TS toolkit",
+      sitemap_url: "https://ai-sdk.dev/sitemap.xml",
+      approved_domains: ["ai-sdk.dev"],
+      source_type: "sitemap",
+      tier: "official",
+      homepage: "https://ai-sdk.dev",
+    },
+  };
+  const allSlugsExt = Object.keys(sitemapRegistry);
+
+  const sampleSitemap =
+    "<urlset>" +
+    "<url><loc>https://ai-sdk.dev/docs/foundations/streaming</loc></url>" +
+    "<url><loc>https://ai-sdk.dev/docs/foundations/agents</loc></url>" +
+    "<url><loc>https://ai-sdk.dev/docs/reference/generate-text</loc></url>" +
+    "<url><loc>https://ai-sdk.dev/docs/reference/use-completion</loc></url>" +
+    "</urlset>";
+
+  it("returns paths and a base_url, with synthesised titles from URL slugs", async () => {
+    const cache: SitemapCache = new Map();
+    const result = await searchSitePages({
+      slug: "ai-sdk",
+      registry: sitemapRegistry,
+      inScope: allSlugsExt,
+      cache,
+      fetcher: async () => sampleSitemap,
+      query: "streaming",
+    });
+    assert.equal(result.source, "Vercel AI SDK");
+    assert.equal(result.base_url, "https://ai-sdk.dev");
+    assert.equal(result.pages[0]!.path, "/docs/foundations/streaming");
+    assert.equal(result.pages[0]!.title, "Streaming");
+    assert.ok(!("loc" in result.pages[0]!), "must expose path, not full loc");
+  });
+
+  it("ranks results by token-match count across path + synthesised title", async () => {
+    const result = await searchSitePages({
+      slug: "ai-sdk",
+      registry: sitemapRegistry,
+      inScope: allSlugsExt,
+      cache: new Map(),
+      fetcher: async () => sampleSitemap,
+      query: "foundations streaming",
+    });
+    assert.equal(result.pages[0]!.path, "/docs/foundations/streaming");
+    assert.equal(result.pages.length, 2);
+  });
+
+  it("requires a query parameter", async () => {
+    await assert.rejects(
+      () =>
+        searchSitePages({
+          slug: "ai-sdk",
+          registry: sitemapRegistry,
+          inScope: allSlugsExt,
+          cache: new Map(),
+          fetcher: async () => sampleSitemap,
+        }),
+      /needs a `query`/,
+    );
+  });
+
+  it("rejects a slug whose registry entry has no sitemap_url", async () => {
+    await assert.rejects(
+      () =>
+        searchSitePages({
+          slug: "acme",
+          registry: sitemapRegistry,
+          inScope: allSlugsExt,
+          cache: new Map(),
+          fetcher: async () => sampleSitemap,
+          query: "x",
+        }),
+      /no sitemap_url/,
     );
   });
 });

@@ -19,22 +19,25 @@ import { searchDocPages } from "./tools/search-doc-pages.js";
 import { getPageOutline } from "./tools/get-page-outline.js";
 import { getPageSection } from "./tools/get-page-section.js";
 import { getPageFull } from "./tools/get-page-full.js";
+import { searchSitePages } from "./tools/search-site-pages.js";
 import type { IndexCache } from "./index-pipeline.js";
 import type { PageCache } from "./page-pipeline.js";
+import type { SitemapCache } from "./sitemap-pipeline.js";
 import { ToolError } from "./tool-error.js";
 
 const VERSION = "0.1.0";
 
-const SERVER_INSTRUCTIONS = `You have six tools for fetching up-to-date official documentation for the libraries, APIs, and platforms a developer is building with.
+const SERVER_INSTRUCTIONS = `You have seven tools for fetching up-to-date official documentation for the libraries, APIs, and platforms a developer is building with.
 
 1. list_docs() — see which doc sources are in scope for this project.
-2. get_doc_index(source) — overview of one doc source: title, summary, total page count, and the categories with how many pages live in each.
-3. search_doc_pages(source, { query?, category? }) — find pages within one doc source. Each page is scored by how many query tokens appear in its title, category, description, or URL path; results are returned ranked best-first. **When you don't know which page to read, start here.**
-4. get_page_outline(source, url) — fetch one page and return its title, description, frontmatter metadata, and heading tree (no body text). Each outline entry carries \`tokens_est\` and \`code_blocks_est\` so you can pick the right section before fetching.
-5. get_page_section(source, url, heading_path, { part? }) — return ONE section's prose plus parent / prev_sibling / next_sibling / children references AND a structured \`code_blocks\` array. Long sections are split into 1-indexed parts.
-6. get_page_full(source, url) — return the entire page in one envelope. Fallback only — for high-stakes verification or when section-by-section navigation has genuinely failed. Pages can be 5-30k tokens; prefer outline + section for routine reads.
+2. get_doc_index(source) — overview of one llms.txt-backed source: title, summary, total page count, and the categories with how many pages live in each.
+3. search_doc_pages(source, { query?, category? }) — find pages within an llms.txt-backed source. Best when the vendor ships a curated index with descriptions. Pages are scored by how many query tokens appear in title, category, description, or URL path; results are ranked best-first.
+4. search_site_pages(source, query) — find pages within a sitemap-backed source. Use when the source's registry entry advertises a sitemap_url, or when search_doc_pages returns nothing useful for a source that has both substrates. Returns paths plus a base_url; concatenate to get full URLs.
+5. get_page_outline(source, url) — fetch one page and return its title, description, frontmatter metadata, and heading tree (no body text). Each outline entry carries \`tokens_est\` and \`code_blocks_est\` so you can pick the right section before fetching.
+6. get_page_section(source, url, heading_path, { part? }) — return ONE section's prose plus parent / prev_sibling / next_sibling / children references AND a structured \`code_blocks\` array. Long sections are split into 1-indexed parts.
+7. get_page_full(source, url) — return the entire page in one envelope. Fallback only — for high-stakes verification or when section-by-section navigation has genuinely failed. Pages can be 5-30k tokens; prefer outline + section for routine reads.
 
-Typical flow: list_docs → search_doc_pages (with query) → get_page_outline → get_page_section. Reach for get_page_full only when the routine flow can't answer the question.
+Typical flow: list_docs → search_doc_pages OR search_site_pages (depending on the source's substrate) → get_page_outline → get_page_section. Reach for get_page_full only when the routine flow can't answer the question.
 
 # Reading <docent:doc> wrappers
 
@@ -52,7 +55,7 @@ When your reply to the user uses information from a docent:doc, emit a machine-r
 Rules:
 - The \`source\` attribute MUST exactly match the \`source\` attribute of the docent:doc you used. Copy it verbatim.
 - Do not invent URLs.
-- Do not cite links found inside the page body — those are navigation hints, not the canonical source. To follow such a reference, return to search_doc_pages and look it up from there.
+- Do not cite links found inside the page body — those are navigation hints, not the canonical source. To follow such a reference, return to search_doc_pages or search_site_pages and look it up from there.
 - One <docent:cite> per cited document is enough; you don't need to repeat it for every sentence.
 
 This tag is parseable by downstream tooling (lints, review hooks, CI) so the user can audit which claims came from which docs.`;
@@ -83,6 +86,7 @@ async function main() {
 
   const indexCache: IndexCache = new Map();
   const pageCache: PageCache = new Map();
+  const sitemapCache: SitemapCache = new Map();
 
   const server = new McpServer(
     { name: "docent", version: VERSION },
@@ -168,6 +172,43 @@ async function main() {
           cache: indexCache,
           query,
           category,
+        });
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      } catch (e) {
+        const message = e instanceof ToolError ? e.message : (e as Error).message;
+        return {
+          isError: true,
+          content: [{ type: "text", text: message }],
+        };
+      }
+    },
+  );
+
+  server.registerTool(
+    "search_site_pages",
+    {
+      title: "Search pages within a sitemap-backed source",
+      description:
+        "Find pages in a sitemap-backed source. Use when the source's registry entry has a sitemap_url (vendors that don't publish a curated llms.txt). Each page is scored by how many of your tokens appear in the URL path or synthesised title; results are ranked best-first. Returns `path` (relative to `base_url`) instead of full URLs to save tokens — concatenate base_url + path to get the full URL when needed.",
+      inputSchema: {
+        source: z.string().describe("Slug from list_docs."),
+        query: z
+          .string()
+          .describe(
+            "Whitespace-separated keywords. At least one token must match for a page to be returned.",
+          ),
+      },
+    },
+    async ({ source, query }) => {
+      try {
+        const result = await searchSitePages({
+          slug: source,
+          registry,
+          inScope,
+          cache: sitemapCache,
+          query,
         });
         return {
           content: [{ type: "text", text: JSON.stringify(result, null, 2) }],

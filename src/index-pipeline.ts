@@ -45,15 +45,21 @@ export async function loadIndex({
   if (!entry) {
     throw new ToolError(`Unknown source slug: "${slug}".`);
   }
+  const llmsTxtUrl = entry.llms_txt_url;
+  if (!llmsTxtUrl) {
+    throw new ToolError(
+      `Source "${slug}" has no llms_txt_url registered. Use search_site_pages instead, or call list_docs to see which sources support llms.txt.`,
+    );
+  }
 
   let parsed = cache.get(slug);
   if (!parsed) {
     let raw: string;
     try {
-      raw = await fetcher(entry.llms_txt_url);
+      raw = await fetcher(llmsTxtUrl);
     } catch (err) {
       const msg = err instanceof FetchError ? err.message : (err as Error).message;
-      throw new ToolError(`Could not fetch ${entry.llms_txt_url}: ${msg}`);
+      throw new ToolError(`Could not fetch ${llmsTxtUrl}: ${msg}`);
     }
 
     // The index itself can be hostile; scan before parsing.
@@ -61,7 +67,7 @@ export async function loadIndex({
     if (scan.hit) {
       const names = scan.matches.map((m) => m.pattern).join(", ");
       throw new ToolError(
-        `Refusing to return ${entry.llms_txt_url} — injection patterns detected (${names}). ` +
+        `Refusing to return ${llmsTxtUrl} — injection patterns detected (${names}). ` +
           `This is being investigated; check the registry health issue tracker.`,
       );
     }
@@ -73,6 +79,6 @@ export async function loadIndex({
   return {
     slug,
     parsed,
-    source: entry.llms_txt_url,
+    source: llmsTxtUrl,
   };
 }

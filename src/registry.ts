@@ -1,11 +1,12 @@
 /**
  * Loads and structurally validates `registry.json`.
  *
- * Strict: every entry must declare name, description, an https `llms_txt_url`,
- * non-empty `approved_domains` (string array), `source_type: "llms-txt"`,
- * `tier: "official"`, and an http(s) homepage. Slugs are
- * lowercase-letters-digits-hyphens only. Anything else throws `RegistryError`
- * at startup so a bad registry can't be silently shipped.
+ * Each entry must declare name, description, approved_domains, source_type,
+ * tier, homepage, AND at least one of {llms_txt_url, sitemap_url}. Both
+ * ingestion URLs are accepted simultaneously when a vendor publishes both.
+ * Slugs are lowercase-letters-digits-hyphens only. Anything malformed
+ * throws `RegistryError` at startup so a bad registry can't be silently
+ * shipped.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -14,24 +15,17 @@ import { dirname, resolve } from "node:path";
 export type RegistryEntry = {
   name: string;
   description: string;
-  llms_txt_url: string;
+  llms_txt_url?: string;
+  sitemap_url?: string;
   approved_domains: string[];
-  source_type: "llms-txt";
-  tier: "official";
+  source_type: "llms-txt" | "sitemap";
+  tier: "official" | "community";
   homepage: string;
+  path_include?: string[];
+  path_exclude?: string[];
 };
 
 export type Registry = Record<string, RegistryEntry>;
-
-const REQUIRED_KEYS: ReadonlyArray<keyof RegistryEntry> = [
-  "name",
-  "description",
-  "llms_txt_url",
-  "approved_domains",
-  "source_type",
-  "tier",
-  "homepage",
-];
 
 export class RegistryError extends Error {
   constructor(message: string) {
@@ -44,36 +38,69 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function requireString(slug: string, e: Record<string, unknown>, key: string): string {
+  const v = e[key];
+  if (typeof v !== "string" || v.length === 0) {
+    throw new RegistryError(`Entry "${slug}".${key} must be a non-empty string.`);
+  }
+  return v;
+}
+
+function optionalHttps(slug: string, e: Record<string, unknown>, key: string): string | undefined {
+  const v = e[key];
+  if (v === undefined) return undefined;
+  if (typeof v !== "string") {
+    throw new RegistryError(`Entry "${slug}".${key} must be a string.`);
+  }
+  if (!/^https:\/\//.test(v)) {
+    throw new RegistryError(`Entry "${slug}".${key} must be an https URL.`);
+  }
+  return v;
+}
+
+function optionalStringArray(
+  slug: string,
+  e: Record<string, unknown>,
+  key: string,
+): string[] | undefined {
+  const v = e[key];
+  if (v === undefined) return undefined;
+  if (
+    !Array.isArray(v) ||
+    v.length === 0 ||
+    !v.every((x) => typeof x === "string" && x.length > 0)
+  ) {
+    throw new RegistryError(
+      `Entry "${slug}".${key} must be a non-empty array of strings.`,
+    );
+  }
+  return v as string[];
+}
+
 function validateEntry(slug: string, raw: unknown): RegistryEntry {
   if (!isObject(raw)) {
     throw new RegistryError(`Entry "${slug}" must be an object.`);
   }
 
-  for (const key of REQUIRED_KEYS) {
-    if (!(key in raw)) {
-      throw new RegistryError(`Entry "${slug}" missing required key: ${key}.`);
+  const name = requireString(slug, raw, "name");
+  const description = requireString(slug, raw, "description");
+  const homepage = (() => {
+    const v = raw.homepage;
+    if (typeof v !== "string" || !/^https?:\/\//.test(v)) {
+      throw new RegistryError(`Entry "${slug}".homepage must be an http(s) URL.`);
     }
+    return v;
+  })();
+
+  const llms_txt_url = optionalHttps(slug, raw, "llms_txt_url");
+  const sitemap_url = optionalHttps(slug, raw, "sitemap_url");
+  if (!llms_txt_url && !sitemap_url) {
+    throw new RegistryError(
+      `Entry "${slug}" needs at least one of llms_txt_url or sitemap_url.`,
+    );
   }
 
-  const {
-    name,
-    description,
-    llms_txt_url,
-    approved_domains,
-    source_type,
-    tier,
-    homepage,
-  } = raw;
-
-  if (typeof name !== "string" || name.length === 0) {
-    throw new RegistryError(`Entry "${slug}".name must be a non-empty string.`);
-  }
-  if (typeof description !== "string" || description.length === 0) {
-    throw new RegistryError(`Entry "${slug}".description must be a non-empty string.`);
-  }
-  if (typeof llms_txt_url !== "string" || !/^https:\/\//.test(llms_txt_url)) {
-    throw new RegistryError(`Entry "${slug}".llms_txt_url must be an https URL.`);
-  }
+  const approved_domains = raw.approved_domains;
   if (
     !Array.isArray(approved_domains) ||
     approved_domains.length === 0 ||
@@ -83,25 +110,34 @@ function validateEntry(slug: string, raw: unknown): RegistryEntry {
       `Entry "${slug}".approved_domains must be a non-empty array of host strings.`,
     );
   }
-  if (source_type !== "llms-txt") {
-    throw new RegistryError(`Entry "${slug}".source_type must be "llms-txt" (v1).`);
-  }
-  if (tier !== "official") {
-    throw new RegistryError(`Entry "${slug}".tier must be "official" (v1).`);
-  }
-  if (typeof homepage !== "string" || !/^https?:\/\//.test(homepage)) {
-    throw new RegistryError(`Entry "${slug}".homepage must be an http(s) URL.`);
+
+  const source_type = raw.source_type;
+  if (source_type !== "llms-txt" && source_type !== "sitemap") {
+    throw new RegistryError(
+      `Entry "${slug}".source_type must be "llms-txt" or "sitemap".`,
+    );
   }
 
-  return {
+  const tier = raw.tier;
+  if (tier !== "official" && tier !== "community") {
+    throw new RegistryError(`Entry "${slug}".tier must be "official" or "community".`);
+  }
+
+  const entry: RegistryEntry = {
     name,
     description,
-    llms_txt_url,
     approved_domains: approved_domains as string[],
     source_type,
     tier,
     homepage,
   };
+  if (llms_txt_url) entry.llms_txt_url = llms_txt_url;
+  if (sitemap_url) entry.sitemap_url = sitemap_url;
+  const path_include = optionalStringArray(slug, raw, "path_include");
+  if (path_include) entry.path_include = path_include;
+  const path_exclude = optionalStringArray(slug, raw, "path_exclude");
+  if (path_exclude) entry.path_exclude = path_exclude;
+  return entry;
 }
 
 export function validateRegistry(raw: unknown): Registry {
