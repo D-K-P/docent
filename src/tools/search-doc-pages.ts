@@ -17,7 +17,7 @@ import {
 } from "../index-pipeline.js";
 import { ToolError } from "../tool-error.js";
 
-const MAX_RESULTS = 100;
+const MAX_RESULTS = 15;
 
 export type SearchDocPagesInput = {
   slug: string;
@@ -98,7 +98,12 @@ export async function searchDocPages(
         .filter((s) => s.score > 0);
       // Stable sort: higher score first; ties keep original index order.
       scored.sort((a, b) => b.score - a.score);
-      filtered = scored.map((s) => s.entry);
+      // Score floor: drop entries scoring less than half the best score.
+      // For a 4-token query whose best match scores 4, anything <2 is noise.
+      // For a 1-token query (best=1), the floor stays at 1 — no over-pruning.
+      const bestScore = scored[0]?.score ?? 0;
+      const floor = Math.max(1, Math.ceil(bestScore / 2));
+      filtered = scored.filter((s) => s.score >= floor).map((s) => s.entry);
     }
   }
 

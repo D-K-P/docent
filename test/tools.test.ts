@@ -312,7 +312,7 @@ describe("searchDocPages", () => {
       fetcher: async () => lines.join("\n"),
       query: "widget",
     });
-    assert.equal(result.pages.length, 100);
+    assert.equal(result.pages.length, 15);
     assert.equal(result.truncated, true);
   });
 

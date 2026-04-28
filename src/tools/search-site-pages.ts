@@ -16,7 +16,7 @@ import {
 import type { SitemapUrlEntry } from "../sitemap-parser.js";
 import { ToolError } from "../tool-error.js";
 
-const MAX_RESULTS = 100;
+const MAX_RESULTS = 15;
 
 export type SearchSitePagesInput = {
   slug: string;
@@ -99,8 +99,14 @@ export async function searchSitePages(
 
   scored.sort((a, b) => b.score - a.score);
 
-  const truncated = scored.length > MAX_RESULTS;
-  const limited = truncated ? scored.slice(0, MAX_RESULTS) : scored;
+  // Score floor: drop entries below half the best score so single-token
+  // matches don't drown multi-token matches.
+  const bestScore = scored[0]?.score ?? 0;
+  const floor = Math.max(1, Math.ceil(bestScore / 2));
+  const aboveFloor = scored.filter((s) => s.score >= floor);
+
+  const truncated = aboveFloor.length > MAX_RESULTS;
+  const limited = truncated ? aboveFloor.slice(0, MAX_RESULTS) : aboveFloor;
 
   const pages: SitePage[] = limited.map((s) => {
     const page: SitePage = { path: s.path, title: s.title };
