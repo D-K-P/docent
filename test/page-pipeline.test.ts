@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { Registry } from "../src/registry.ts";
 import { loadPage, type PageCache } from "../src/page-pipeline.ts";
-import { ToolError } from "../src/tools/get-api-index.ts";
+import { ToolError } from "../src/tool-error.ts";
 
 const registry: Registry = {
   acme: {

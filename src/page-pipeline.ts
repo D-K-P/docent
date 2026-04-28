@@ -10,15 +10,19 @@
  */
 import type { Registry } from "./registry.js";
 import { checkDomain } from "./domain-check.js";
-import { fetchText as defaultFetchText, FetchError } from "./fetcher.js";
+import {
+  fetchText as defaultFetchText,
+  FetchError,
+  type Fetcher,
+} from "./fetcher.js";
 import { scanForInjection } from "./injection-scan.js";
 import { parsePage, type ParsedPage } from "./page-parser.js";
 import {
-  buildChunkTree,
+  buildSectionTree,
   ROOT_HEADING_PATH,
-  type ChunkTree,
-} from "./chunker.js";
-import { ToolError, type Fetcher } from "./tools/get-api-index.js";
+  type SectionTree,
+} from "./sectioner.js";
+import { ToolError } from "./tool-error.js";
 
 const EMPTY_THRESHOLD = 200;
 const EMPTY_HINT =
@@ -27,7 +31,7 @@ const EMPTY_HINT =
 export type LoadedPage = {
   url: string;
   parsed: ParsedPage;
-  tree: ChunkTree;
+  tree: SectionTree;
   empty: boolean;
   fetchedAt: Date;
 };
@@ -53,12 +57,12 @@ export async function loadPage({
 }: LoadPageInput): Promise<LoadedPage> {
   if (!inScope.includes(slug)) {
     throw new ToolError(
-      `API "${slug}" is not in scope. Call list_apis to see available APIs.`,
+      `Source "${slug}" is not in scope. Call list_docs to see available sources.`,
     );
   }
   const entry = registry[slug];
   if (!entry) {
-    throw new ToolError(`Unknown API slug: "${slug}".`);
+    throw new ToolError(`Unknown source slug: "${slug}".`);
   }
 
   const check = checkDomain(url, entry.approved_domains);
@@ -101,14 +105,14 @@ export async function loadPage({
   const stripped = parsed.body.trim();
   const empty = stripped.length < EMPTY_THRESHOLD;
 
-  let tree: ChunkTree;
+  let tree: SectionTree;
   if (empty) {
     const emptyParsed: ParsedPage = {
       ...parsed,
       body: EMPTY_HINT,
       headings: [],
     };
-    tree = buildChunkTree(emptyParsed);
+    tree = buildSectionTree(emptyParsed);
     const root = tree.get(ROOT_HEADING_PATH);
     if (root) {
       root.parts = [
@@ -117,11 +121,12 @@ export async function loadPage({
           total_parts: 1,
           text: EMPTY_HINT,
           tokens: Math.ceil(EMPTY_HINT.length / 4),
+          code_blocks: [],
         },
       ];
     }
   } else {
-    tree = buildChunkTree(parsed);
+    tree = buildSectionTree(parsed);
   }
 
   const loaded: LoadedPage = {

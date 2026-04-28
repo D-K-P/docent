@@ -11,10 +11,10 @@ import {
   type LoadPageInput,
   type PageCache,
 } from "../page-pipeline.js";
-import type { ChunkRef } from "../chunker.js";
-import { ToolError } from "./get-api-index.js";
+import type { SectionRef, CodeBlock } from "../sectioner.js";
+import { ToolError } from "../tool-error.js";
 
-export type GetPageChunkInput = {
+export type GetPageSectionInput = {
   slug: string;
   url: string;
   heading_path: string;
@@ -25,29 +25,30 @@ export type GetPageChunkInput = {
   fetcher?: LoadPageInput["fetcher"];
 };
 
-export type GetPageChunkResult = {
-  api: string;
+export type GetPageSectionResult = {
+  source: string;
   url: string;
   heading_path: string;
   text: string;
   tokens: number;
+  code_blocks: CodeBlock[];
   part?: number;
   total_parts?: number;
   next_part?: number | null;
-  parent: ChunkRef | null;
-  prev_sibling: ChunkRef | null;
-  next_sibling: ChunkRef | null;
-  children: ChunkRef[];
+  parent: SectionRef | null;
+  prev_sibling: SectionRef | null;
+  next_sibling: SectionRef | null;
+  children: SectionRef[];
 };
 
-export async function getPageChunk(
-  input: GetPageChunkInput,
-): Promise<GetPageChunkResult> {
+export async function getPageSection(
+  input: GetPageSectionInput,
+): Promise<GetPageSectionResult> {
   const loaded = await loadPage(input);
   const entry = input.registry[input.slug]!;
 
-  const chunk = loaded.tree.get(input.heading_path);
-  if (!chunk) {
+  const section = loaded.tree.get(input.heading_path);
+  if (!section) {
     const known = [...loaded.tree.keys()]
       .slice(0, 10)
       .map((p) => `"${p}"`)
@@ -59,13 +60,13 @@ export async function getPageChunk(
   }
 
   const requestedPart = input.part ?? 1;
-  if (requestedPart < 1 || requestedPart > chunk.parts.length) {
+  if (requestedPart < 1 || requestedPart > section.parts.length) {
     throw new ToolError(
       `part ${requestedPart} is out of range for "${input.heading_path}" ` +
-        `(this section has ${chunk.parts.length} part(s)).`,
+        `(this section has ${section.parts.length} part(s)).`,
     );
   }
-  const part = chunk.parts[requestedPart - 1]!;
+  const part = section.parts[requestedPart - 1]!;
 
   const wrapped = spotlight({
     api: entry,
@@ -74,18 +75,19 @@ export async function getPageChunk(
     fetchedAt: loaded.fetchedAt,
   });
 
-  const result: GetPageChunkResult = {
-    api: entry.name,
+  const result: GetPageSectionResult = {
+    source: entry.name,
     url: loaded.url,
-    heading_path: chunk.heading_path,
+    heading_path: section.heading_path,
     text: wrapped,
     tokens: part.tokens,
-    parent: chunk.parent,
-    prev_sibling: chunk.prev_sibling,
-    next_sibling: chunk.next_sibling,
-    children: chunk.children,
+    code_blocks: part.code_blocks,
+    parent: section.parent,
+    prev_sibling: section.prev_sibling,
+    next_sibling: section.next_sibling,
+    children: section.children,
   };
-  if (chunk.parts.length > 1) {
+  if (section.parts.length > 1) {
     result.part = part.part;
     result.total_parts = part.total_parts;
     result.next_part = part.part < part.total_parts ? part.part + 1 : null;

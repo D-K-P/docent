@@ -1,8 +1,8 @@
 /**
  * Tool: returns a page's metadata (title, description, frontmatter) and its
  * heading tree, without bodies. The model uses this to decide which
- * heading_path to read via get_page_chunk. Often the metadata alone answers
- * the question.
+ * heading_path to read via get_page_section. Often the metadata alone
+ * answers the question.
  *
  * `title` and `description` cascade through frontmatter → HTML head tags →
  * first H1 / first paragraph, so the fields are populated even when the
@@ -20,10 +20,11 @@ export type OutlineEntry = {
   heading_path: string;
   level: number;
   tokens_est: number;
+  code_blocks_est: number;
 };
 
 export type GetPageOutlineResult = {
-  api: string;
+  source: string;
   url: string;
   title: string;
   description: string;
@@ -82,12 +83,21 @@ export async function getPageOutline(
   const loaded = await loadPage(input);
   const entry = input.registry[input.slug]!;
   const outline: OutlineEntry[] = [];
-  for (const [heading_path, chunk] of loaded.tree) {
-    const tokens_est = chunk.parts.reduce((acc, p) => acc + p.tokens, 0);
-    outline.push({ heading_path, level: chunk.level, tokens_est });
+  for (const [heading_path, section] of loaded.tree) {
+    const tokens_est = section.parts.reduce((acc, p) => acc + p.tokens, 0);
+    const code_blocks_est = section.parts.reduce(
+      (acc, p) => acc + p.code_blocks.length,
+      0,
+    );
+    outline.push({
+      heading_path,
+      level: section.level,
+      tokens_est,
+      code_blocks_est,
+    });
   }
   const result: GetPageOutlineResult = {
-    api: entry.name,
+    source: entry.name,
     url: loaded.url,
     title: deriveTitle(loaded.parsed),
     description: deriveDescription(loaded.parsed),

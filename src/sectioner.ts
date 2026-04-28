@@ -1,13 +1,13 @@
 /**
- * Builds an addressable chunk tree from a parsed page. Each chunk owns the
- * prelude text under its heading — text up to the next heading, regardless
- * of level — so a parent's prelude never includes its children's content.
- * Heading paths (e.g. "AI Agent > Agent type") are the stable address used
- * by the chunk tool. Pure; no I/O.
+ * Builds an addressable section tree from a parsed page. Each section owns
+ * the prelude text under its heading — text up to the next heading,
+ * regardless of level — so a parent's prelude never includes its children's
+ * content. Heading paths (e.g. "AI Agent > Agent type") are the stable
+ * address used by the get_page_section tool. Pure; no I/O.
  *
  * Long preludes are split into 1-indexed parts at paragraph boundaries so
  * the model can keep narrowing inside a single section without ever
- * receiving an unbounded blob.
+ * receiving an unbounded blob. Code fences stay atomic across part splits.
  */
 import type { HeadingNode, ParsedPage } from "./page-parser.js";
 
@@ -16,30 +16,36 @@ export const HEADING_PATH_SEP = " > ";
 
 const PART_CHAR_BUDGET = 3200; // ~800 tokens at 4 chars/token
 
-export type ChunkRef = {
+export type SectionRef = {
   heading_path: string;
   preview: string;
   tokens: number;
 };
 
-export type ChunkPart = {
+export type CodeBlock = {
+  language: string;   // empty string when fence has no language tag
+  code: string;
+};
+
+export type SectionPart = {
   part: number;
   total_parts: number;
   text: string;
   tokens: number;
+  code_blocks: CodeBlock[];
 };
 
-export type ChunkData = {
+export type SectionData = {
   heading_path: string;
   level: number;
-  parent: ChunkRef | null;
-  prev_sibling: ChunkRef | null;
-  next_sibling: ChunkRef | null;
-  children: ChunkRef[];
-  parts: ChunkPart[];
+  parent: SectionRef | null;
+  prev_sibling: SectionRef | null;
+  next_sibling: SectionRef | null;
+  children: SectionRef[];
+  parts: SectionPart[];
 };
 
-export type ChunkTree = Map<string, ChunkData>;
+export type SectionTree = Map<string, SectionData>;
 
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
@@ -50,30 +56,91 @@ function preview(text: string): string {
   return oneLine.length > 120 ? oneLine.slice(0, 117) + "…" : oneLine;
 }
 
-function splitIntoParts(text: string): ChunkPart[] {
+/**
+ * Splits a section's prelude into atomic blocks: each block is either one
+ * paragraph or one complete fenced code block. This keeps `splitIntoParts`
+ * from cleaving code mid-statement when a code block contains blank lines.
+ */
+function splitIntoBlocks(text: string): string[] {
+  const lines = text.split(/\r?\n/);
+  const blocks: string[] = [];
+  let buffer: string[] = [];
+
+  const flushParagraph = () => {
+    const para = buffer.join("\n").trim();
+    if (para) blocks.push(para);
+    buffer = [];
+  };
+
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    if (/^```/.test(line)) {
+      flushParagraph();
+      const codeLines = [line];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i]!)) {
+        codeLines.push(lines[i]!);
+        i++;
+      }
+      if (i < lines.length) {
+        codeLines.push(lines[i]!); // closing fence
+        i++;
+      }
+      blocks.push(codeLines.join("\n"));
+      continue;
+    }
+    if (line.trim() === "") {
+      flushParagraph();
+      i++;
+      continue;
+    }
+    buffer.push(line);
+    i++;
+  }
+  flushParagraph();
+  return blocks;
+}
+
+const CODE_BLOCK_RE = /```(\w*)\r?\n([\s\S]*?)\r?\n```/g;
+
+function extractCodeBlocks(text: string): CodeBlock[] {
+  const out: CodeBlock[] = [];
+  CODE_BLOCK_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = CODE_BLOCK_RE.exec(text)) !== null) {
+    out.push({ language: m[1] ?? "", code: m[2] ?? "" });
+  }
+  return out;
+}
+
+function makePart(text: string, index: number, total: number): SectionPart {
+  return {
+    part: index + 1,
+    total_parts: total,
+    text,
+    tokens: estimateTokens(text),
+    code_blocks: extractCodeBlocks(text),
+  };
+}
+
+function splitIntoParts(text: string): SectionPart[] {
   const trimmed = text.trim();
   if (trimmed.length <= PART_CHAR_BUDGET) {
-    return [
-      { part: 1, total_parts: 1, text: trimmed, tokens: estimateTokens(trimmed) },
-    ];
+    return [makePart(trimmed, 0, 1)];
   }
-  const paragraphs = trimmed.split(/\n{2,}/);
+  const blocks = splitIntoBlocks(trimmed);
   const buckets: string[] = [];
   let current = "";
-  for (const p of paragraphs) {
-    if (current.length + p.length + 2 > PART_CHAR_BUDGET && current.length > 0) {
+  for (const b of blocks) {
+    if (current.length + b.length + 2 > PART_CHAR_BUDGET && current.length > 0) {
       buckets.push(current.trim());
       current = "";
     }
-    current += (current ? "\n\n" : "") + p;
+    current += (current ? "\n\n" : "") + b;
   }
   if (current.trim()) buckets.push(current.trim());
-  return buckets.map((text, i) => ({
-    part: i + 1,
-    total_parts: buckets.length,
-    text,
-    tokens: estimateTokens(text),
-  }));
+  return buckets.map((bucket, i) => makePart(bucket, i, buckets.length));
 }
 
 function buildPaths(headings: HeadingNode[]): string[] {
@@ -101,8 +168,8 @@ function preludeForHeading(
   return body.slice(me.bodyStart, me.bodyEnd);
 }
 
-export function buildChunkTree(parsed: ParsedPage): ChunkTree {
-  const tree: ChunkTree = new Map();
+export function buildSectionTree(parsed: ParsedPage): SectionTree {
+  const tree: SectionTree = new Map();
 
   if (parsed.headings.length === 0) {
     tree.set(ROOT_HEADING_PATH, {
@@ -130,7 +197,7 @@ export function buildChunkTree(parsed: ParsedPage): ChunkTree {
     const path = paths[i]!;
 
     const parentLevel = heading.level - 1;
-    let parent: ChunkRef | null = null;
+    let parent: SectionRef | null = null;
     for (let p = i - 1; p >= 0; p--) {
       if (parsed.headings[p]!.level <= parentLevel) {
         parent = {
@@ -142,7 +209,7 @@ export function buildChunkTree(parsed: ParsedPage): ChunkTree {
       }
     }
 
-    let prev_sibling: ChunkRef | null = null;
+    let prev_sibling: SectionRef | null = null;
     for (let p = i - 1; p >= 0; p--) {
       const ph = parsed.headings[p]!;
       if (ph.level < heading.level) break;
@@ -156,7 +223,7 @@ export function buildChunkTree(parsed: ParsedPage): ChunkTree {
       }
     }
 
-    let next_sibling: ChunkRef | null = null;
+    let next_sibling: SectionRef | null = null;
     for (let n = i + 1; n < parsed.headings.length; n++) {
       const nh = parsed.headings[n]!;
       if (nh.level < heading.level) break;
@@ -170,7 +237,7 @@ export function buildChunkTree(parsed: ParsedPage): ChunkTree {
       }
     }
 
-    const children: ChunkRef[] = [];
+    const children: SectionRef[] = [];
     for (let n = i + 1; n < parsed.headings.length; n++) {
       const nh = parsed.headings[n]!;
       if (nh.level <= heading.level) break;

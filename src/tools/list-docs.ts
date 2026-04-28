@@ -1,22 +1,23 @@
 /**
- * Tool: returns slug + name + description + homepage for each in-scope API.
+ * Tool: returns slug + name + description + homepage for each in-scope
+ * doc source.
  *
  * No network call. The in-scope set is decided once at server start by the
  * `docent.json` loader; this function just intersects it with the registry.
  */
 import type { Registry } from "../registry.js";
 
-export type ApiSummary = {
+export type DocSummary = {
   slug: string;
   name: string;
   description: string;
   homepage: string;
 };
 
-export function listApis(
+export function listDocs(
   registry: Registry,
   inScope: ReadonlyArray<string>,
-): ApiSummary[] {
+): DocSummary[] {
   return inScope
     .filter((slug) => slug in registry)
     .map((slug) => {
