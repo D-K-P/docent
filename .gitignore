@@ -15,3 +15,6 @@ spec.md
 *.tar.gz
 *.pem
 *.key
+
+# Session-internal tooling artifacts (specs, plans from brainstorming skills)
+docs/superpowers/
