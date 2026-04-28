@@ -18,6 +18,7 @@ Everything else (trust model, tool surface, registry shape) follows from those t
 These are deliberate design choices, reinforced across multiple iterations. Don't reopen them without the user's explicit go.
 
 - **No persistent storage.** No crawler, no dictionary repo, no git-pinned snapshots, no background indexing job. Live fetch each session, in-memory cache per-session, that's it.
+- **Vendor-published artifacts only.** Source ingestion accepts `llms.txt`, `sitemap.xml`, and (planned) `openapi.json`. Anything that requires inferring structure from rendered HTML or following links recursively is rejected. Adding a new substrate is fine when a vendor publishes a deliberate machine-readable artifact; everything else is the crawler path we declined.
 - **No embeddings, no vector search, no BM25.** The assistant is the ranker. Index search is plain substring scoring across title + section + description + URL path. Old-school logical patterns over fancy retrieval.
 - **No server-side fan-out by default.** When the assistant calls a tool, it picks the URLs. The server fetches what was asked for, nothing more. (`find_code(api, query, urls[])` is the one possible exception, gated on real-world need.)
 - **No bundled `verify_claim` / `check_coverage` / synthesis tools.** Claim judgement is the calling assistant's job. Baking it in pulls docent toward becoming a hidden sub-agent and we lose the trust story.
@@ -27,8 +28,9 @@ These are deliberate design choices, reinforced across multiple iterations. Don'
 
 ```
 list_docs
-  → get_doc_index(source)                            overview + categories
-  → search_doc_pages(source, query?, category?)      ranked candidate URLs
+  → get_doc_index(source)                            overview + categories         (llms.txt sources)
+  → search_doc_pages(source, query?, category?)      ranked candidate URLs         (llms.txt sources)
+  → search_site_pages(source, query)                 ranked candidate URLs         (sitemap sources)
   → get_page_outline(source, url)                    title + headings + code-block counts
   → get_page_section(source, url, heading_path)      one section + structured code_blocks
   → get_page_full(source, url)                       fallback only

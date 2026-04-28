@@ -38,15 +38,15 @@ In **Cursor** (`~/.cursor/mcp.json`):
 }
 ```
 
-Restart your editor. docent is now exposed as six tools.
+Restart your editor. docent is now exposed as seven tools.
 
 ## How it works
 
 Retrieval mirrors how a developer reads docs: scan the registry, search a source, scan one page's structure, read one section.
 
 1. `list_docs()`. Which doc sources are in scope.
-2. `get_doc_index(source)`. Overview of one source: title, summary, page count, categories.
-3. `search_doc_pages(source, { query?, category? })`. Find pages by keyword or category.
+2. `get_doc_index(source)` / `search_doc_pages(source, query)`. Overview and search for sources that publish a curated `llms.txt`.
+3. `search_site_pages(source, query)`. Search for sources that publish only a `sitemap.xml`.
 4. `get_page_outline(source, url)`. Page metadata + heading tree, no body text.
 5. `get_page_section(source, url, heading_path)`. One section's prose plus a structured `code_blocks` array and references to walk to neighbouring sections.
 6. `get_page_full(source, url)`. Fallback for the rare case where you really do want the whole page.
@@ -58,7 +58,7 @@ Each call returns a small payload and points to what to read next. The assistant
 docent stays small on purpose. The things it deliberately doesn't do are the things that would slow it down, complicate the trust story, or push it toward becoming a heavier RAG system.
 
 - **No persistent storage.** No crawler, no dictionary repo, no git-pinned snapshots, no background indexing. Live fetch per session, in-memory cache per session, that's it.
-- **No embeddings, no vector search, no BM25.** The assistant is the ranker. `search_doc_pages` scores entries by plain substring match across title, category, description, and URL path. Old-school logical patterns over fancy retrieval.
+- **No embeddings, no vector search, no BM25, no crawler.** docent only consumes vendor-published artifacts: `llms.txt`, `sitemap.xml` (`openapi.json` is on the roadmap). Anything that requires inferring structure from rendered HTML is rejected. The assistant is the ranker; tools score entries by plain substring match.
 - **No server-side fan-out.** When you call a tool, the server fetches the URL you asked for and nothing more. No "let me grab five candidate pages and rank them for you" magic.
 - **No claim verification, no coverage primitive, no synthesis.** docent returns evidence with provenance; judging it stays with the calling assistant. Baking verdicts into the server would mean owning prompts, models, and a whole new failure mode.
 - **No full-page read as the default verb.** The tool surface is the discipline. `get_page_full` exists as a deliberate fallback for high-stakes verification, and the routine flow stays surgical.
@@ -119,6 +119,27 @@ Fetches the source's `llms.txt` once per session and returns a structural overvi
 Find pages within one source. Each page is scored by how many query tokens appear in its title, category, description, or URL path; results are returned ranked best-first. Pass `category` to scope to one top-level section.
 
 At least one of `query` or `category` must be provided. Capped at 100 pages with `truncated: true` when applicable.
+
+### `search_site_pages(source, query)`
+
+Find pages in a sitemap-backed source. Use when the registry entry advertises a `sitemap_url` rather than (or in addition to) an `llms.txt`.
+
+Returns `path` (relative to `base_url`) instead of full URLs to save tokens. Each page is scored by how many query tokens appear in the URL path or a title synthesised from the last URL segment.
+
+```json
+{
+  "source": "Vercel AI SDK",
+  "base_url": "https://ai-sdk.dev",
+  "total_pages": 487,
+  "filter": { "query": "streaming foundations" },
+  "pages": [
+    { "path": "/docs/foundations/streaming",       "title": "Streaming" },
+    { "path": "/docs/ai-sdk-core/generating-text", "title": "Generating Text" }
+  ]
+}
+```
+
+Capped at 100 results with `truncated: true` when applicable.
 
 ### `get_page_outline(source, url)`
 
@@ -193,6 +214,7 @@ If the runtime scan trips, the page is refused with an MCP error and the URL is 
 | `fal-ai`      | fal.ai                          |
 | `exa`         | Exa                             |
 | `n8n`         | n8n                             |
+| `vercel-ai-sdk` | Vercel AI SDK                 |
 
 ## Development
 
