@@ -45,8 +45,8 @@ export async function getPageFull(
 
   const content = loaded.empty ? EMPTY_HINT : loaded.parsed.body;
   const text = spotlight({
-    api: entry,
-    source: loaded.url,
+    source_entry: entry,
+    source_url: loaded.url,
     content,
     fetchedAt: loaded.fetchedAt,
     empty: loaded.empty,

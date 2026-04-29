@@ -597,7 +597,7 @@ describe("getPageFull", () => {
       fetcher: async () => page,
     });
     assert.match(result.text, /^<docent:doc /);
-    assert.match(result.text, /api="Acme API"/);
+    assert.match(result.text, /name="Acme API"/);
     assert.match(result.text, /AI Agent/);
     assert.match(result.text, /Agent type/);
     assert.match(result.text, /<\/docent:doc>$/);

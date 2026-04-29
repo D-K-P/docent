@@ -15,8 +15,7 @@ import {
 } from "../sitemap-pipeline.js";
 import type { SitemapUrlEntry } from "../sitemap-parser.js";
 import { ToolError } from "../tool-error.js";
-
-const MAX_RESULTS = 15;
+import { MAX_SEARCH_RESULTS } from "../limits.js";
 
 export type SearchSitePagesInput = {
   slug: string;
@@ -80,6 +79,7 @@ export async function searchSitePages(
 ): Promise<SearchSitePagesResult> {
   if (!input.query) {
     throw new ToolError(
+      "missing_query",
       "search_site_pages needs a `query`. Pass keywords from the user's question.",
     );
   }
@@ -105,8 +105,8 @@ export async function searchSitePages(
   const floor = Math.max(1, Math.ceil(bestScore / 2));
   const aboveFloor = scored.filter((s) => s.score >= floor);
 
-  const truncated = aboveFloor.length > MAX_RESULTS;
-  const limited = truncated ? aboveFloor.slice(0, MAX_RESULTS) : aboveFloor;
+  const truncated = aboveFloor.length > MAX_SEARCH_RESULTS;
+  const limited = truncated ? aboveFloor.slice(0, MAX_SEARCH_RESULTS) : aboveFloor;
 
   const pages: SitePage[] = limited.map((s) => {
     const page: SitePage = { path: s.path, title: s.title };

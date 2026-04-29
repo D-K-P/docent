@@ -15,6 +15,7 @@ import {
   type PageCache,
 } from "../page-pipeline.js";
 import type { ParsedPage } from "../page-parser.js";
+import { DESCRIPTION_MAX_CHARS } from "../limits.js";
 
 export type OutlineEntry = {
   heading_path: string;
@@ -42,8 +43,6 @@ export type GetPageOutlineInput = {
   cache: PageCache;
   fetcher?: LoadPageInput["fetcher"];
 };
-
-const DESCRIPTION_MAX_CHARS = 200;
 
 function deriveTitle(parsed: ParsedPage): string {
   const fm = parsed.frontmatter;

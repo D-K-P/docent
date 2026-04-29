@@ -54,6 +54,7 @@ export async function getPageSection(
       .map((p) => `"${p}"`)
       .join(", ");
     throw new ToolError(
+      "unknown_heading_path",
       `Unknown heading_path "${input.heading_path}" for ${loaded.url}. ` +
         `Known paths include: ${known}. Call get_page_outline to see all heading paths.`,
     );
@@ -62,6 +63,7 @@ export async function getPageSection(
   const requestedPart = input.part ?? 1;
   if (requestedPart < 1 || requestedPart > section.parts.length) {
     throw new ToolError(
+      "part_out_of_range",
       `part ${requestedPart} is out of range for "${input.heading_path}" ` +
         `(this section has ${section.parts.length} part(s)).`,
     );
@@ -69,8 +71,8 @@ export async function getPageSection(
   const part = section.parts[requestedPart - 1]!;
 
   const wrapped = spotlight({
-    api: entry,
-    source: loaded.url,
+    source_entry: entry,
+    source_url: loaded.url,
     content: part.text,
     fetchedAt: loaded.fetchedAt,
   });

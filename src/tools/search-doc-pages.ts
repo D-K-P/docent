@@ -16,8 +16,7 @@ import {
   type LoadIndexInput,
 } from "../index-pipeline.js";
 import { ToolError } from "../tool-error.js";
-
-const MAX_RESULTS = 15;
+import { MAX_SEARCH_RESULTS } from "../limits.js";
 
 export type SearchDocPagesInput = {
   slug: string;
@@ -56,6 +55,7 @@ export async function searchDocPages(
 ): Promise<SearchDocPagesResult> {
   if (!input.query && !input.category) {
     throw new ToolError(
+      "missing_query_or_category",
       "search_doc_pages needs at least one of `query` or `category`. " +
         "Call get_doc_index for a category overview, then come back here with the keywords or category you want to search.",
     );
@@ -77,6 +77,7 @@ export async function searchDocPages(
         .map((n) => `"${n}"`)
         .join(", ");
       throw new ToolError(
+        "unknown_category",
         `Unknown category "${input.category}" for ${entry.name}. ` +
           `Known categories include: ${sample}${seen.size > 10 ? ", …" : ""}. ` +
           `Call get_doc_index to see all category names.`,
@@ -107,8 +108,8 @@ export async function searchDocPages(
     }
   }
 
-  const truncated = filtered.length > MAX_RESULTS;
-  const pages = truncated ? filtered.slice(0, MAX_RESULTS) : filtered;
+  const truncated = filtered.length > MAX_SEARCH_RESULTS;
+  const pages = truncated ? filtered.slice(0, MAX_SEARCH_RESULTS) : filtered;
 
   const result: SearchDocPagesResult = {
     source: entry.name,

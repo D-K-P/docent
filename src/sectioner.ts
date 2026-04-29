@@ -10,11 +10,10 @@
  * receiving an unbounded blob. Code fences stay atomic across part splits.
  */
 import type { HeadingNode, ParsedPage } from "./page-parser.js";
+import { PART_CHAR_BUDGET } from "./limits.js";
 
 export const ROOT_HEADING_PATH = "_root";
 export const HEADING_PATH_SEP = " > ";
-
-const PART_CHAR_BUDGET = 3200; // ~800 tokens at 4 chars/token
 
 export type SectionRef = {
   heading_path: string;

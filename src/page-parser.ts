@@ -51,6 +51,13 @@ function parseMarkdown(input: string): ParsedPage {
   return { format: "markdown", frontmatter, body, headings };
 }
 
+/**
+ * Parses a YAML subset: scalar values, flow-style arrays (`[a, b, c]`),
+ * optional surrounding quotes. Block-style multi-line strings, nested
+ * objects, and YAML anchors silently degrade to raw strings — acceptable
+ * for the metadata fields docent surfaces (title, description, tags),
+ * documented here so future-me doesn't expect a full YAML parser.
+ */
 function parseFrontmatter(raw: string): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const rawLine of raw.split(/\r?\n/)) {
