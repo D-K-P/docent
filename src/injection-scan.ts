@@ -1,12 +1,32 @@
 /**
- * Runs every pattern in `INJECTION_PATTERNS` against a content blob and
- * returns each distinct match (one per pattern) with a surrounding sample for
- * logging.
+ * Runs a small set of injection patterns against fetched content. The patterns
+ * are deliberately narrow: only signatures with near-zero false-positive rate
+ * on real human-written documentation. Loose phrase matches like "ignore
+ * previous instructions" and chat-format tags (`<system>`) were removed
+ * because they refused legit docs that *discuss* prompt engineering, which is
+ * exactly what coding assistants need to read.
  *
- * Pure; no I/O. Used by `get_api_page` (refuse + log) and the registry
- * validator script (fail + auto-issue).
+ * Soft defense lives in spotlight + the citation contract; this scanner only
+ * catches forgery and tokenizer leakage that no honest doc page contains.
+ *
+ * Pure; no I/O.
  */
-import { INJECTION_PATTERNS } from "./injection-patterns.js";
+
+type InjectionPattern = {
+  name: string;
+  re: RegExp;
+};
+
+const INJECTION_PATTERNS: InjectionPattern[] = [
+  {
+    name: "docent-wrapper-forgery",
+    re: /<\s*\/?\s*docent\s*:/i,
+  },
+  {
+    name: "model-format-leak",
+    re: /\[INST\]|<\|im_start\|>|<\|im_end\|>|<\|endoftext\|>/i,
+  },
+];
 
 export type InjectionHit = {
   pattern: string;
@@ -23,19 +43,11 @@ const SAMPLE_RADIUS = 60;
 function snippet(input: string, index: number, length: number): string {
   const start = Math.max(0, index - SAMPLE_RADIUS);
   const end = Math.min(input.length, index + length + SAMPLE_RADIUS);
-  return input
-    .slice(start, end)
-    .replace(/\s+/g, " ")
-    .trim();
+  return input.slice(start, end).replace(/\s+/g, " ").trim();
 }
 
-/**
- * Run all injection patterns against `content`. Returns every distinct match
- * (one per pattern) so the caller can log a list, not just the first hit.
- */
 export function scanForInjection(content: string): InjectionScanResult {
   const matches: InjectionHit[] = [];
-
   for (const { name, re } of INJECTION_PATTERNS) {
     const m = re.exec(content);
     if (m && m.index !== undefined) {
@@ -46,7 +58,6 @@ export function scanForInjection(content: string): InjectionScanResult {
       });
     }
   }
-
   if (matches.length === 0) return { hit: false };
   return { hit: true, matches };
 }

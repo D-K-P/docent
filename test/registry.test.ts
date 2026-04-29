@@ -28,7 +28,93 @@ describe("validateRegistry", () => {
   it("rejects entries with missing fields", () => {
     assert.throws(
       () => validateRegistry({ anthropic: { name: "x" } }),
-      /missing required key/,
+      /must be a non-empty string|must be an http/,
+    );
+  });
+
+  it("accepts an entry with sitemap_url instead of llms_txt_url", () => {
+    assert.doesNotThrow(() =>
+      validateRegistry({
+        "ai-sdk": {
+          name: "Vercel AI SDK",
+          description: "TS toolkit for AI apps.",
+          sitemap_url: "https://ai-sdk.dev/sitemap.xml",
+          approved_domains: ["ai-sdk.dev"],
+          source_type: "sitemap",
+          tier: "official",
+          homepage: "https://ai-sdk.dev",
+        },
+      }),
+    );
+  });
+
+  it("accepts entries with both llms_txt_url and sitemap_url", () => {
+    assert.doesNotThrow(() =>
+      validateRegistry({
+        n8n: {
+          name: "n8n",
+          description: "Workflow automation.",
+          llms_txt_url: "https://docs.n8n.io/llms.txt",
+          sitemap_url: "https://docs.n8n.io/sitemap.xml",
+          approved_domains: ["docs.n8n.io"],
+          source_type: "llms-txt",
+          tier: "official",
+          homepage: "https://docs.n8n.io",
+        },
+      }),
+    );
+  });
+
+  it("accepts optional path_include and path_exclude arrays", () => {
+    assert.doesNotThrow(() =>
+      validateRegistry({
+        vercel: {
+          name: "Vercel",
+          description: "Deployment platform.",
+          sitemap_url: "https://vercel.com/sitemap.xml",
+          approved_domains: ["vercel.com"],
+          source_type: "sitemap",
+          tier: "official",
+          homepage: "https://vercel.com",
+          path_include: ["/docs/", "/guides/"],
+          path_exclude: ["/blog/", "/careers/"],
+        },
+      }),
+    );
+  });
+
+  it("rejects an entry with neither llms_txt_url nor sitemap_url", () => {
+    assert.throws(
+      () =>
+        validateRegistry({
+          ghost: {
+            name: "Ghost",
+            description: "No source.",
+            approved_domains: ["ghost.example"],
+            source_type: "llms-txt",
+            tier: "official",
+            homepage: "https://ghost.example",
+          },
+        }),
+      /at least one of llms_txt_url or sitemap_url/,
+    );
+  });
+
+  it("rejects sitemap_url that is not https", () => {
+    assert.throws(
+      () =>
+        validateRegistry({
+          bad: {
+            name: "Bad",
+            description: "Insecure.",
+            sitemap_url: "http://bad.example/sitemap.xml",
+            approved_domains: ["bad.example"],
+            source_type: "sitemap",
+            tier: "official",
+            homepage: "https://bad.example",
+          },
+        }),
+      /https URL/,
     );
   });
 

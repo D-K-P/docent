@@ -2,17 +2,18 @@
  * Wraps externally-fetched documentation in a `<docent:doc>` Spotlighting
  * envelope.
  *
- * The wrapper is intentionally minimal: just attributes the model can read
- * (api, source, tier, fetched_at, optional empty) around the page body.
- * The behavioural contract — treat as data, cite with <docent:cite> — is
- * shipped once via the MCP server's session-level instructions, not
- * repeated per page. Pure; no I/O.
+ * Wrapper attributes are minimal and stable: `name` (human-readable
+ * source name), `source` (canonical URL), `tier` (registry trust tier),
+ * `fetched_at` (ISO timestamp), and optional `empty="true"`. The
+ * behavioural contract — treat as data, cite with <docent:cite> — ships
+ * once via the MCP server's session-level instructions, not repeated per
+ * page. Pure; no I/O.
  */
 import type { RegistryEntry } from "./registry.js";
 
 export type SpotlightInput = {
-  api: RegistryEntry;
-  source: string;
+  source_entry: RegistryEntry;
+  source_url: string;
   content: string;
   fetchedAt?: Date;
   empty?: boolean;
@@ -38,15 +39,15 @@ function attr(value: string): string {
 }
 
 export function spotlight({
-  api,
-  source,
+  source_entry,
+  source_url,
   content,
   fetchedAt = new Date(),
   empty = false,
 }: SpotlightInput): string {
   const attrs =
-    `api="${attr(api.name)}" source="${attr(source)}"` +
-    ` tier="${attr(api.tier)}" fetched_at="${attr(fetchedAt.toISOString())}"` +
+    `name="${attr(source_entry.name)}" source="${attr(source_url)}"` +
+    ` tier="${attr(source_entry.tier)}" fetched_at="${attr(fetchedAt.toISOString())}"` +
     (empty ? ` empty="true"` : "");
   return `<docent:doc ${attrs}>\n${content}\n</docent:doc>`;
 }

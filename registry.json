@@ -43,5 +43,14 @@
     "source_type": "llms-txt",
     "tier": "official",
     "homepage": "https://docs.n8n.io"
+  },
+  "vercel-ai-sdk": {
+    "name": "Vercel AI SDK",
+    "description": "TypeScript toolkit for building AI-powered apps with React, Next.js, Vue, Svelte, and Node.js.",
+    "sitemap_url": "https://ai-sdk.dev/sitemap.xml",
+    "approved_domains": ["ai-sdk.dev"],
+    "source_type": "sitemap",
+    "tier": "official",
+    "homepage": "https://ai-sdk.dev"
   }
 }

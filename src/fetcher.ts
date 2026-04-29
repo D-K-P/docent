@@ -15,6 +15,12 @@ export class FetchError extends Error {
   }
 }
 
+/**
+ * Type alias for a stub-friendly fetcher. Tests inject one without
+ * monkey-patching global `fetch`.
+ */
+export type Fetcher = (url: string) => Promise<string>;
+
 export async function fetchText(
   url: string,
   signal?: AbortSignal,
