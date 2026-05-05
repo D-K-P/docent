@@ -55,3 +55,67 @@ describe("checkDomain", () => {
     assert.equal(result.ok, false);
   });
 });
+
+describe("checkDomain — path-scoped entries", () => {
+  it("accepts a URL whose host AND path prefix match", () => {
+    const result = checkDomain(
+      "https://github.com/triggerdotdev/trigger.dev/blob/main/LICENSE",
+      [{ host: "github.com", path_prefix: "/triggerdotdev/" }],
+    );
+    assert.equal(result.ok, true);
+  });
+
+  it("rejects a different path on the same host", () => {
+    const result = checkDomain(
+      "https://github.com/some-other-org/repo/blob/main/LICENSE",
+      [{ host: "github.com", path_prefix: "/triggerdotdev/" }],
+    );
+    assert.equal(result.ok, false);
+  });
+
+  it("treats a missing trailing slash on path_prefix as segment-bounded", () => {
+    // /inngest should match /inngest and /inngest/foo but NOT /inngestbar
+    const allowed = [{ host: "github.com", path_prefix: "/inngest" }];
+    assert.equal(checkDomain("https://github.com/inngest", allowed).ok, true);
+    assert.equal(checkDomain("https://github.com/inngest/foo", allowed).ok, true);
+    assert.equal(checkDomain("https://github.com/inngestbar", allowed).ok, false);
+  });
+
+  it("treats a trailing slash on path_prefix consistently", () => {
+    const allowed = [{ host: "github.com", path_prefix: "/inngest/" }];
+    assert.equal(checkDomain("https://github.com/inngest/foo", allowed).ok, true);
+    assert.equal(checkDomain("https://github.com/inngest", allowed).ok, true);
+    assert.equal(checkDomain("https://github.com/inngestbar", allowed).ok, false);
+  });
+
+  it("mixes string and object entries in one allowlist", () => {
+    const allowed = [
+      "docs.trigger.dev",
+      { host: "github.com", path_prefix: "/triggerdotdev/" },
+    ];
+    assert.equal(
+      checkDomain("https://docs.trigger.dev/anything", allowed).ok,
+      true,
+    );
+    assert.equal(
+      checkDomain(
+        "https://github.com/triggerdotdev/trigger.dev/LICENSE",
+        allowed,
+      ).ok,
+      true,
+    );
+    assert.equal(
+      checkDomain("https://github.com/some-other-org/repo", allowed).ok,
+      false,
+    );
+  });
+
+  it("does not let a path-scoped entry leak to a different host", () => {
+    const allowed = [{ host: "github.com", path_prefix: "/triggerdotdev/" }];
+    assert.equal(
+      checkDomain("https://example.com/triggerdotdev/anything", allowed).ok,
+      false,
+    );
+  });
+});
+
