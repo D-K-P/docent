@@ -20,6 +20,9 @@ export type CategorySummary = {
 export type GetDocIndexResult = {
   source: string;
   source_url: string;
+  tier: "official" | "community";
+  source_type: "llms-txt" | "sitemap";
+  fetched_at: string;
   title: string;
   summary: string;
   total_pages: number;
@@ -31,6 +34,7 @@ export type GetDocIndexInput = {
   registry: Registry;
   inScope: ReadonlyArray<string>;
   cache: IndexCache;
+  health?: LoadIndexInput["health"];
   fetcher?: LoadIndexInput["fetcher"];
 };
 
@@ -57,6 +61,9 @@ export async function getDocIndex(
   return {
     source: entry.name,
     source_url: loaded.source,
+    tier: entry.tier,
+    source_type: entry.source_type,
+    fetched_at: loaded.fetchedAt.toISOString(),
     title: loaded.parsed.title,
     summary: loaded.parsed.summary,
     total_pages: loaded.parsed.entries.length,

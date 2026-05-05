@@ -19,7 +19,9 @@ import {
 import { ToolError } from "./tool-error.js";
 import { fetchAndScan, resolveSource } from "./pipeline-helpers.js";
 import { LruCache, type CacheLike } from "./lru.js";
-import { CACHE_CAPACITY, EMPTY_BODY_THRESHOLD } from "./limits.js";
+import { CACHE_CAPACITY, EMPTY_BODY_THRESHOLD, estimateTokens } from "./limits.js";
+import type { DeadUrlSet } from "./dead-urls.js";
+import type { SourceHealth } from "./source-health.js";
 
 const EMPTY_HINT =
   "(This page returned no readable content — likely a navigation stub, a redirect target, or a section index. Pick a different URL from search_doc_pages or search_site_pages.)";
@@ -42,6 +44,8 @@ export type LoadPageInput = {
   registry: Registry;
   inScope: ReadonlyArray<string>;
   cache: PageCache;
+  deadUrls?: DeadUrlSet;
+  health?: SourceHealth;
   fetcher?: Fetcher;
 };
 
@@ -51,6 +55,8 @@ export async function loadPage({
   registry,
   inScope,
   cache,
+  deadUrls,
+  health,
   fetcher = defaultFetchText,
 }: LoadPageInput): Promise<LoadedPage> {
   const { entry } = resolveSource(slug, registry, inScope);
@@ -68,7 +74,12 @@ export async function loadPage({
   const cached = cache.get(canonical);
   if (cached) return cached;
 
-  const raw = await fetchAndScan(canonical, fetcher);
+  const raw = await fetchAndScan(canonical, fetcher, {
+    kind: "page",
+    slug,
+    deadUrls,
+    health,
+  });
 
   const parsed = parsePage(raw);
   const stripped = parsed.body.trim();
@@ -89,7 +100,7 @@ export async function loadPage({
           part: 1,
           total_parts: 1,
           text: EMPTY_HINT,
-          tokens: Math.ceil(EMPTY_HINT.length / 4),
+          tokens: estimateTokens(EMPTY_HINT),
           code_blocks: [],
         },
       ];

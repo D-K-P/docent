@@ -14,16 +14,19 @@ import { ToolError } from "./tool-error.js";
 import { fetchAndScan, resolveSource } from "./pipeline-helpers.js";
 import { LruCache, type CacheLike } from "./lru.js";
 import { CACHE_CAPACITY } from "./limits.js";
+import type { SourceHealth } from "./source-health.js";
 
-export type IndexCache = CacheLike<string, ParsedIndex>;
+export type CachedIndex = { parsed: ParsedIndex; fetchedAt: Date };
+export type IndexCache = CacheLike<string, CachedIndex>;
 export const createIndexCache = (): IndexCache =>
-  new LruCache<string, ParsedIndex>(CACHE_CAPACITY);
+  new LruCache<string, CachedIndex>(CACHE_CAPACITY);
 
 export type LoadIndexInput = {
   slug: string;
   registry: Registry;
   inScope: ReadonlyArray<string>;
   cache: IndexCache;
+  health?: SourceHealth;
   fetcher?: Fetcher;
 };
 
@@ -31,6 +34,7 @@ export type LoadedIndex = {
   slug: string;
   parsed: ParsedIndex;
   source: string;
+  fetchedAt: Date;
 };
 
 export async function loadIndex({
@@ -38,6 +42,7 @@ export async function loadIndex({
   registry,
   inScope,
   cache,
+  health,
   fetcher = defaultFetchText,
 }: LoadIndexInput): Promise<LoadedIndex> {
   const { entry } = resolveSource(slug, registry, inScope);
@@ -51,12 +56,22 @@ export async function loadIndex({
 
   const cached = cache.get(slug);
   if (cached) {
-    return { slug, parsed: cached, source: llmsTxtUrl };
+    return {
+      slug,
+      parsed: cached.parsed,
+      source: llmsTxtUrl,
+      fetchedAt: cached.fetchedAt,
+    };
   }
 
-  const raw = await fetchAndScan(llmsTxtUrl, fetcher);
+  const raw = await fetchAndScan(llmsTxtUrl, fetcher, {
+    kind: "index",
+    slug,
+    health,
+  });
   const parsed = parseLlmsTxt(raw);
-  cache.set(slug, parsed);
+  const fetchedAt = new Date();
+  cache.set(slug, { parsed, fetchedAt });
 
-  return { slug, parsed, source: llmsTxtUrl };
+  return { slug, parsed, source: llmsTxtUrl, fetchedAt };
 }
