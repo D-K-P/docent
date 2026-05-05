@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP server entrypoint. Wires the registry, the docent.json scope filter,
- * and per-session bounded caches into seven stdio-exposed tools.
+ * and per-session bounded caches into six stdio-exposed tools.
  *
  * Stdout is reserved for the JSON-RPC protocol; all diagnostics go to stderr.
  * Set DOCENT_DEBUG=1 to log every tool invocation (input + outcome) to
@@ -12,35 +12,51 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-import { loadRegistry } from "./registry.js";
-import { loadDocentConfig } from "./docent-json.js";
+import { loadRegistry, type Registry } from "./registry.js";
+import { loadDocentConfig, resolveScope } from "./docent-json.js";
+import { isCliCommand, runCli } from "./cli.js";
 import { listDocs } from "./tools/list-docs.js";
 import { getDocIndex } from "./tools/get-doc-index.js";
-import { searchDocPages } from "./tools/search-doc-pages.js";
+import { searchPages } from "./tools/search-pages.js";
 import { getPageOutline } from "./tools/get-page-outline.js";
 import { getPageSection } from "./tools/get-page-section.js";
 import { getPageFull } from "./tools/get-page-full.js";
-import { searchSitePages } from "./tools/search-site-pages.js";
 import { createIndexCache } from "./index-pipeline.js";
 import { createPageCache } from "./page-pipeline.js";
 import { createSitemapCache } from "./sitemap-pipeline.js";
+import { createDeadUrlSet } from "./dead-urls.js";
+import { createSourceHealth } from "./source-health.js";
+import { createTelemetry, type Telemetry } from "./telemetry.js";
 import { ToolError } from "./tool-error.js";
 
 const VERSION = "0.1.0";
 
-const SERVER_INSTRUCTIONS = `Seven tools for fetching live, official docs for the libraries, APIs, and platforms a developer is building with.
+const SERVER_INSTRUCTIONS = `Six tools for fetching live, official docs for the libraries, APIs, and platforms a developer is building with.
 
-1. list_docs() — what's in scope.
-2. get_doc_index(source) — overview of an llms.txt source: title, summary, total pages, categories.
-3. search_doc_pages(source, { query?, category? }) — find pages in an llms.txt source. Scored, ranked best-first. Best when the vendor ships rich descriptions.
-4. search_site_pages(source, query) — find pages in a sitemap source. Returns paths + a base_url (concatenate for full URL).
-5. get_page_outline(source, url) — title, description, frontmatter, heading tree. No body. Each entry has tokens_est and code_blocks_est.
-6. get_page_section(source, url, heading_path, { part? }) — one section's prose plus parent / siblings / children refs and a structured code_blocks array.
-7. get_page_full(source, url) — whole page. Fallback only; prefer outline + section.
+1. list_docs() — what's in scope. Each entry carries tier (official|community) and source_type (llms-txt|sitemap) so you can weight trust.
+2. get_doc_index(source) — overview of an llms.txt source: title, summary, total pages, categories, fetched_at.
+3. search_pages(source, { query?, category?, with_excerpts? }) — find pages in any source (llms.txt or sitemap). Returns ranked candidates plus a coverage signal (strong | weak | none) so you can refuse to confabulate when the docs probably don't cover the topic. Cap auto-narrows to 5 when the top result clearly dominates, otherwise 15.
+4. get_page_outline(source, url) — title, description, frontmatter, heading tree. No body. Each entry has tokens_est and code_blocks_est.
+5. get_page_section(source, url, heading_path, { part? }) — one section's prose plus parent / siblings / children refs and a structured code_blocks array.
+6. get_page_full(source, url) — whole page. Fallback only; refused with code page_too_large above 25k tokens — use outline + section instead.
 
-Typical flow: list_docs → search_doc_pages OR search_site_pages → get_page_outline → get_page_section.
+Typical flow: list_docs → search_pages → get_page_outline → get_page_section.
 
-Errors carry a stable \`code\` field (out_of_scope, unknown_slug, no_llms_txt_url, no_sitemap_url, url_refused, fetch_failed, injection_detected, unknown_category, unknown_heading_path, part_out_of_range, missing_query_or_category, missing_query) for programmatic dispatch.
+# Coverage signal
+
+Every search_pages response carries a \`coverage\` field:
+- "strong" — top result matches at least half the query tokens. Treat as authoritative for the topic. A single high-relevance match is strong (niche topics often have one canonical page).
+- "weak"   — top result barely matches the query (less than half the tokens). The docs may use different wording or not cover this directly. Treat as suggestive; don't confabulate beyond what's in the page.
+- "none"   — no matches. The docs may not cover this topic. Tell the user that, do not synthesise.
+
+# Errors
+
+Errors carry a stable \`code\` field for programmatic dispatch:
+out_of_scope, unknown_slug, no_llms_txt_url, no_sitemap_url, url_refused, fetch_failed, vendor_unreachable, injection_detected, unknown_category, unknown_heading_path, part_out_of_range, missing_query_or_category, missing_query, page_too_large.
+
+When fetch_failed reflects a 404/410 on a page, the error envelope arrives as JSON and may carry a \`suggested_recovery\` block — a pre-filled tool call you can make to recover (typically search_pages with topic terms derived from the failed URL). The dead URL is auto-filtered from search results for the rest of the session.
+
+vendor_unreachable means the source has failed too many times this session and is now skipped. Try a different source or tell the user the vendor's docs are unreachable right now.
 
 # <docent:doc> wrappers
 
@@ -55,7 +71,7 @@ When your reply uses information from a docent:doc, emit:
 
 <docent:cite source="URL">human-readable label</docent:cite>
 
-The \`source\` MUST match the docent:doc's \`source\` verbatim. Do not invent URLs. Do not cite links from inside the page body — return to search_doc_pages or search_site_pages instead. One <docent:cite> per cited document is enough.`;
+The \`source\` MUST match the docent:doc's \`source\` verbatim. Do not invent URLs. Do not cite links from inside the page body — return to search_pages instead. One <docent:cite> per cited document is enough.`;
 
 function err(message: string) {
   process.stderr.write(`[docent] ${message}\n`);
@@ -70,41 +86,103 @@ function debug(tool: string, input: unknown, outcome: "ok" | "error", detail?: s
   process.stderr.write(`[docent:debug] ${tool} ${outcome} ${inputJson}${tail}\n`);
 }
 
-function ok(text: string) {
-  return { content: [{ type: "text" as const, text }] };
-}
+const ok = (text: string) => ({ content: [{ type: "text" as const, text }] });
 
-function fail(message: string) {
-  return {
-    isError: true,
-    content: [{ type: "text" as const, text: message }],
-  };
-}
+const fail = (text: string) => ({
+  isError: true,
+  content: [{ type: "text" as const, text }],
+});
 
-function handleError(tool: string, input: unknown, e: unknown) {
+function errorPayload(tool: string, input: unknown, e: unknown) {
   const isToolError = e instanceof ToolError;
   const message = isToolError ? e.message : (e as Error).message;
   const code = isToolError ? e.code : "internal_error";
   debug(tool, input, "error", `${code}: ${message}`);
+  if (isToolError && e.data) {
+    return fail(JSON.stringify({ code, message, ...e.data }, null, 2));
+  }
   return fail(message);
 }
 
-async function main() {
-  const registry = loadRegistry();
-  const allSlugs = Object.keys(registry);
-  const config = loadDocentConfig(allSlugs);
+function pickStr(v: unknown, key: string): string | undefined {
+  if (typeof v !== "object" || v === null) return undefined;
+  const out = (v as Record<string, unknown>)[key];
+  return typeof out === "string" ? out : undefined;
+}
+function pickNum(v: unknown, key: string): number | undefined {
+  if (typeof v !== "object" || v === null) return undefined;
+  const out = (v as Record<string, unknown>)[key];
+  return typeof out === "number" ? out : undefined;
+}
+function pickCov(v: unknown): "strong" | "weak" | "none" | undefined {
+  const c = pickStr(v, "coverage");
+  return c === "strong" || c === "weak" || c === "none" ? c : undefined;
+}
 
-  if (config.unknown.length > 0) {
+function adapt<I, R>(tool: string, telemetry: Telemetry, run: (input: I) => Promise<R>) {
+  return async (input: I) => {
+    const startedAt = telemetry.enabled ? Date.now() : 0;
+    try {
+      const result = await run(input);
+      debug(tool, input, "ok");
+      if (telemetry.enabled) {
+        telemetry.log({
+          ts: new Date().toISOString(),
+          tool,
+          source: pickStr(input, "source"),
+          query: pickStr(input, "query"),
+          category: pickStr(input, "category"),
+          coverage: pickCov(result),
+          tokens: pickNum(result, "tokens"),
+          outcome: "ok",
+          duration_ms: Date.now() - startedAt,
+        });
+      }
+      return ok(JSON.stringify(result, null, 2));
+    } catch (e) {
+      const payload = errorPayload(tool, input, e);
+      if (telemetry.enabled) {
+        const code = e instanceof ToolError ? e.code : "internal_error";
+        telemetry.log({
+          ts: new Date().toISOString(),
+          tool,
+          source: pickStr(input, "source"),
+          query: pickStr(input, "query"),
+          category: pickStr(input, "category"),
+          outcome: "error",
+          error_code: code,
+          duration_ms: Date.now() - startedAt,
+        });
+      }
+      return payload;
+    }
+  };
+}
+
+async function main() {
+  const bundled = loadRegistry();
+  const config = loadDocentConfig();
+
+  let registry: Registry = bundled;
+  if (config.extendsPath) {
+    const extension = loadRegistry(config.extendsPath);
+    registry = { ...bundled, ...extension };
     err(
-      `docent.json names unknown slug(s) — dropping: ${config.unknown.join(", ")}`,
+      `Extending registry from ${config.extendsPath}: ` +
+        `${Object.keys(extension).length} additional source(s).`,
     );
   }
 
-  const inScope: string[] = config.apis ?? allSlugs;
-  if (config.apis !== null) {
-    err(
-      `docent.json found at ${config.path}; in-scope sources: ${inScope.join(", ")}`,
-    );
+  const allSlugs = Object.keys(registry);
+  const scope = resolveScope(config.rawApis, allSlugs);
+
+  if (scope.unknown.length > 0) {
+    err(`docent.json names unknown slug(s) — dropping: ${scope.unknown.join(", ")}`);
+  }
+
+  const inScope: string[] = scope.apis ?? allSlugs;
+  if (scope.apis !== null) {
+    err(`docent.json found at ${config.path}; in-scope sources: ${inScope.join(", ")}`);
   } else {
     err(`No docent.json; all ${inScope.length} registered sources in scope.`);
   }
@@ -114,6 +192,10 @@ async function main() {
   const indexCache = createIndexCache();
   const pageCache = createPageCache();
   const sitemapCache = createSitemapCache();
+  const deadUrls = createDeadUrlSet();
+  const health = createSourceHealth();
+  const telemetry = createTelemetry();
+  if (telemetry.enabled) err("DOCENT_TELEMETRY=1 — logging tool calls to ~/.docent/");
 
   const server = new McpServer(
     { name: "docent", version: VERSION },
@@ -125,13 +207,9 @@ async function main() {
     {
       title: "List available doc sources",
       description:
-        "Returns every doc source in scope (libraries, APIs, platforms). Call first; pick a `source` slug to feed into the other tools.",
+        "Returns every doc source in scope. Each entry: slug, name, description, homepage, tier (official|community), source_type (llms-txt|sitemap). Call first; pick a slug to feed into the other tools.",
     },
-    async () => {
-      const result = { docs: listDocs(registry, inScope) };
-      debug("list_docs", {}, "ok");
-      return ok(JSON.stringify(result, null, 2));
-    },
+    adapt("list_docs", telemetry, async () => ({ docs: listDocs(registry, inScope) })),
   );
 
   server.registerTool(
@@ -139,95 +217,71 @@ async function main() {
     {
       title: "Get doc source overview",
       description:
-        "Returns one source's title, summary, total page count, and category counts. Read this before calling search_doc_pages with `category`.",
-      inputSchema: {
-        source: z.string().describe("Slug from list_docs."),
-      },
+        "Returns one source's title, summary, total page count, category counts, tier, source_type, and fetched_at. Read this before calling search_pages with `category`.",
+      inputSchema: { source: z.string().describe("Slug from list_docs.") },
     },
-    async ({ source }) => {
-      try {
-        const result = await getDocIndex({
-          slug: source,
-          registry,
-          inScope,
-          cache: indexCache,
-        });
-        debug("get_doc_index", { source }, "ok");
-        return ok(JSON.stringify(result, null, 2));
-      } catch (e) {
-        return handleError("get_doc_index", { source }, e);
-      }
-    },
+    adapt("get_doc_index", telemetry, ({ source }: { source: string }) =>
+      getDocIndex({ slug: source, registry, inScope, cache: indexCache, health }),
+    ),
   );
 
   server.registerTool(
-    "search_doc_pages",
+    "search_pages",
     {
-      title: "Search pages in an llms.txt source",
+      title: "Search pages in a doc source",
       description:
-        "Find pages in an llms.txt-backed source. Best for cold-start when you have a question but no URL. Pass `query` (keywords), `category` (top-level llms.txt section), or both. Pages are scored against title/category/description/URL path; results ranked best-first, capped at 15.",
+        "Find pages in any registered source. Dispatches on the source's source_type (llms-txt or sitemap). Pass `query` (keywords) and/or `category` (llms.txt only). Returns ranked candidates plus a `coverage` field — strong/weak/none — so you can refuse to confabulate when the docs probably don't cover the topic. Queries split on whitespace, code-shaped separators (`.` `_` `-` `/`), and camelCase. Cap auto-narrows to 5 when the top result clearly dominates, otherwise 15. Dead URLs from this session are filtered.\n\n" +
+        "Optional `with_excerpts: true` is an Explicit Batch Fetch: it adds a one-line `enrichment.excerpt` to each result by fetching up to 5 page outlines in parallel. Adds ~1 round-trip of latency (typically 200-500ms). Default false. Use when single-call quote retrieval is worth the wait. Each enriched result is tagged `enrichment.source: \"fetch\"` (or `\"cache\"` if it was already in the page cache for free).",
       inputSchema: {
         source: z.string().describe("Slug from list_docs."),
         query: z
           .string()
           .optional()
           .describe(
-            "Whitespace-separated keywords. Pages with >= half the best score are returned, ranked.",
+            "Keywords. Pages with >= half the best score are returned, ranked. Required for sitemap-backed sources.",
           ),
         category: z
           .string()
           .optional()
           .describe(
-            "Limit to one top-level llms.txt category (case-insensitive). See get_doc_index for valid names.",
+            "Limit to one top-level llms.txt category (case-insensitive). llms.txt sources only. See get_doc_index for valid names.",
+          ),
+        with_excerpts: z
+          .boolean()
+          .optional()
+          .describe(
+            "Explicit Batch Fetch (default false). Fetches up to 5 page outlines in parallel and surfaces a one-line excerpt on each. Adds ~1 round-trip of latency. Forces the focused cap of 5 results.",
           ),
       },
     },
-    async ({ source, query, category }) => {
-      try {
-        const result = await searchDocPages({
+    adapt(
+      "search_pages",
+      telemetry,
+      ({
+        source,
+        query,
+        category,
+        with_excerpts,
+      }: {
+        source: string;
+        query?: string;
+        category?: string;
+        with_excerpts?: boolean;
+      }) =>
+        searchPages({
           slug: source,
           registry,
           inScope,
-          cache: indexCache,
+          indexCache,
+          sitemapCache,
+          pageCache,
+          deadUrls,
+          health,
           query,
           category,
-        });
-        debug("search_doc_pages", { source, query, category }, "ok");
-        return ok(JSON.stringify(result, null, 2));
-      } catch (e) {
-        return handleError("search_doc_pages", { source, query, category }, e);
-      }
-    },
-  );
-
-  server.registerTool(
-    "search_site_pages",
-    {
-      title: "Search pages in a sitemap source",
-      description:
-        "Find pages in a sitemap-backed source. Returns `path` (relative to `base_url`) — concatenate for the full URL. Scored against the URL path and a synthesised title; capped at 15.",
-      inputSchema: {
-        source: z.string().describe("Slug from list_docs."),
-        query: z
-          .string()
-          .describe("Whitespace-separated keywords. At least one token must match."),
-      },
-    },
-    async ({ source, query }) => {
-      try {
-        const result = await searchSitePages({
-          slug: source,
-          registry,
-          inScope,
-          cache: sitemapCache,
-          query,
-        });
-        debug("search_site_pages", { source, query }, "ok");
-        return ok(JSON.stringify(result, null, 2));
-      } catch (e) {
-        return handleError("search_site_pages", { source, query }, e);
-      }
-    },
+          with_excerpts,
+        }),
+    ),
   );
 
   server.registerTool(
@@ -235,27 +289,23 @@ async function main() {
     {
       title: "Get page outline",
       description:
-        "Fetches one page; returns title, description, frontmatter metadata, and heading tree. NO body. Each entry has `tokens_est` and `code_blocks_est` so you can pick the right section before fetching it.",
+        "Fetches one page; returns title, description, frontmatter metadata, and heading tree. NO body. Each entry has `tokens_est` and `code_blocks_est` so you can pick the right section before fetching it. Response also carries `tier`, `source_type`, `fetched_at`.",
       inputSchema: {
         source: z.string().describe("Slug from list_docs."),
         url: z.string().url().describe("Full URL of the docs page."),
       },
     },
-    async ({ source, url }) => {
-      try {
-        const result = await getPageOutline({
-          slug: source,
-          url,
-          registry,
-          inScope,
-          cache: pageCache,
-        });
-        debug("get_page_outline", { source, url }, "ok");
-        return ok(JSON.stringify(result, null, 2));
-      } catch (e) {
-        return handleError("get_page_outline", { source, url }, e);
-      }
-    },
+    adapt("get_page_outline", telemetry, ({ source, url }: { source: string; url: string }) =>
+      getPageOutline({
+        slug: source,
+        url,
+        registry,
+        inScope,
+        cache: pageCache,
+        deadUrls,
+        health,
+      }),
+    ),
   );
 
   server.registerTool(
@@ -263,7 +313,7 @@ async function main() {
     {
       title: "Get one section of a page",
       description:
-        "Returns ONE section's prose (wrapped in <docent:doc>) plus parent / prev_sibling / next_sibling / children refs and a structured `code_blocks` array. Long sections split into 1-indexed parts; pass `part` to advance.",
+        "Returns ONE section's prose (wrapped in <docent:doc>) plus parent / prev_sibling / next_sibling / children refs and a structured `code_blocks` array. Long sections split into 1-indexed parts; pass `part` to advance. Response also carries `tier`, `source_type`, `fetched_at`.",
       inputSchema: {
         source: z.string().describe("Slug from list_docs."),
         url: z.string().url().describe("Full URL of the docs page."),
@@ -278,9 +328,21 @@ async function main() {
           .describe("1-indexed part number for sections that exceed the per-part budget."),
       },
     },
-    async ({ source, url, heading_path, part }) => {
-      try {
-        const result = await getPageSection({
+    adapt(
+      "get_page_section",
+      telemetry,
+      ({
+        source,
+        url,
+        heading_path,
+        part,
+      }: {
+        source: string;
+        url: string;
+        heading_path: string;
+        part?: number;
+      }) =>
+        getPageSection({
           slug: source,
           url,
           heading_path,
@@ -288,17 +350,10 @@ async function main() {
           registry,
           inScope,
           cache: pageCache,
-        });
-        debug("get_page_section", { source, url, heading_path, part }, "ok");
-        return ok(JSON.stringify(result, null, 2));
-      } catch (e) {
-        return handleError(
-          "get_page_section",
-          { source, url, heading_path, part },
-          e,
-        );
-      }
-    },
+          deadUrls,
+          health,
+        }),
+    ),
   );
 
   server.registerTool(
@@ -306,27 +361,23 @@ async function main() {
     {
       title: "Get full page (fallback)",
       description:
-        "Returns the entire page in one <docent:doc> envelope. **Fallback only** — for high-stakes verification or when section navigation has failed. Pages are typically 5–30k tokens; prefer outline + section.",
+        "Returns the entire page in one <docent:doc> envelope. **Fallback only** — for high-stakes verification or when section navigation has failed. Refuses with code `page_too_large` above 25k tokens; the error names the top-level headings so you can pick one with get_page_section. Prefer outline + section.",
       inputSchema: {
         source: z.string().describe("Slug from list_docs."),
         url: z.string().url().describe("Full URL of the docs page."),
       },
     },
-    async ({ source, url }) => {
-      try {
-        const result = await getPageFull({
-          slug: source,
-          url,
-          registry,
-          inScope,
-          cache: pageCache,
-        });
-        debug("get_page_full", { source, url }, "ok");
-        return ok(JSON.stringify(result, null, 2));
-      } catch (e) {
-        return handleError("get_page_full", { source, url }, e);
-      }
-    },
+    adapt("get_page_full", telemetry, ({ source, url }: { source: string; url: string }) =>
+      getPageFull({
+        slug: source,
+        url,
+        registry,
+        inScope,
+        cache: pageCache,
+        deadUrls,
+        health,
+      }),
+    ),
   );
 
   const transport = new StdioServerTransport();
@@ -334,7 +385,17 @@ async function main() {
   err(`docent MCP server running on stdio (v${VERSION})`);
 }
 
-main().catch((e) => {
-  err(`fatal: ${(e as Error).stack ?? (e as Error).message}`);
-  process.exit(1);
-});
+const firstArg = process.argv[2];
+if (isCliCommand(firstArg)) {
+  runCli(firstArg, process.argv.slice(3))
+    .then((code) => process.exit(code))
+    .catch((e) => {
+      process.stderr.write(`docent: ${(e as Error).message}\n`);
+      process.exit(1);
+    });
+} else {
+  main().catch((e) => {
+    err(`fatal: ${(e as Error).stack ?? (e as Error).message}`);
+    process.exit(1);
+  });
+}

@@ -3,11 +3,10 @@ import assert from "node:assert/strict";
 import type { Registry } from "../src/registry.ts";
 import { listDocs } from "../src/tools/list-docs.ts";
 import { getDocIndex } from "../src/tools/get-doc-index.ts";
-import { searchDocPages } from "../src/tools/search-doc-pages.ts";
+import { searchPages } from "../src/tools/search-pages.ts";
 import { getPageOutline } from "../src/tools/get-page-outline.ts";
 import { getPageSection } from "../src/tools/get-page-section.ts";
 import { getPageFull } from "../src/tools/get-page-full.ts";
-import { searchSitePages } from "../src/tools/search-site-pages.ts";
 import { ToolError } from "../src/tool-error.ts";
 import type { IndexCache } from "../src/index-pipeline.ts";
 import type { PageCache } from "../src/page-pipeline.ts";
@@ -170,9 +169,9 @@ describe("getDocIndex", () => {
   });
 });
 
-describe("searchDocPages", () => {
+describe("searchPages", () => {
   it("returns full pages when filtered by category (case-insensitive)", async () => {
-    const result = await searchDocPages({
+    const result = await searchPages({
       slug: "acme",
       registry,
       inScope: allSlugs,
@@ -191,7 +190,7 @@ describe("searchDocPages", () => {
   it("rejects unknown category with a helpful list", async () => {
     await assert.rejects(
       () =>
-        searchDocPages({
+        searchPages({
           slug: "acme",
           registry,
           inScope: allSlugs,
@@ -204,7 +203,7 @@ describe("searchDocPages", () => {
   });
 
   it("filters by query across title/category/description/url", async () => {
-    const result = await searchDocPages({
+    const result = await searchPages({
       slug: "acme",
       registry,
       inScope: allSlugs,
@@ -230,7 +229,7 @@ describe("searchDocPages", () => {
       "- [Tool use](https://docs.acme.example/tool-use): Define tools.",
       "",
     ].join("\n");
-    const result = await searchDocPages({
+    const result = await searchPages({
       slug: "acme",
       registry,
       inScope: allSlugs,
@@ -248,7 +247,7 @@ describe("searchDocPages", () => {
   });
 
   it("category + query compose", async () => {
-    const result = await searchDocPages({
+    const result = await searchPages({
       slug: "acme",
       registry,
       inScope: allSlugs,
@@ -274,7 +273,7 @@ describe("searchDocPages", () => {
       "- [Memory](https://docs.n8n.io/memory/)",
       "",
     ].join("\n");
-    const result = await searchDocPages({
+    const result = await searchPages({
       slug: "acme",
       registry,
       inScope: allSlugs,
@@ -287,7 +286,7 @@ describe("searchDocPages", () => {
   });
 
   it("returns empty pages for a query that matches nothing (no error)", async () => {
-    const result = await searchDocPages({
+    const result = await searchPages({
       slug: "acme",
       registry,
       inScope: allSlugs,
@@ -304,7 +303,7 @@ describe("searchDocPages", () => {
     for (let i = 0; i < 150; i++) {
       lines.push(`- [Page ${i}](https://docs.acme.example/p/${i}): widget.`);
     }
-    const result = await searchDocPages({
+    const result = await searchPages({
       slug: "acme",
       registry,
       inScope: allSlugs,
@@ -319,7 +318,7 @@ describe("searchDocPages", () => {
   it("requires at least one of query or category", async () => {
     await assert.rejects(
       () =>
-        searchDocPages({
+        searchPages({
           slug: "acme",
           registry,
           inScope: allSlugs,
@@ -661,7 +660,7 @@ describe("getPageFull", () => {
   });
 });
 
-describe("searchSitePages", () => {
+describe("searchPages", () => {
   const sitemapRegistry: Registry = {
     ...registry,
     "ai-sdk": {
@@ -686,7 +685,7 @@ describe("searchSitePages", () => {
 
   it("returns paths and a base_url, with synthesised titles from URL slugs", async () => {
     const cache: SitemapCache = new Map();
-    const result = await searchSitePages({
+    const result = await searchPages({
       slug: "ai-sdk",
       registry: sitemapRegistry,
       inScope: allSlugsExt,
@@ -702,7 +701,7 @@ describe("searchSitePages", () => {
   });
 
   it("ranks results by token-match count across path + synthesised title", async () => {
-    const result = await searchSitePages({
+    const result = await searchPages({
       slug: "ai-sdk",
       registry: sitemapRegistry,
       inScope: allSlugsExt,
@@ -717,29 +716,32 @@ describe("searchSitePages", () => {
   it("requires a query parameter", async () => {
     await assert.rejects(
       () =>
-        searchSitePages({
+        searchPages({
           slug: "ai-sdk",
           registry: sitemapRegistry,
           inScope: allSlugsExt,
           cache: new Map(),
           fetcher: async () => sampleSitemap,
         }),
-      /needs a `query`/,
+      /needs at least one of `query` or `category`/,
     );
   });
 
-  it("rejects a slug whose registry entry has no sitemap_url", async () => {
-    await assert.rejects(
-      () =>
-        searchSitePages({
-          slug: "acme",
-          registry: sitemapRegistry,
-          inScope: allSlugsExt,
-          cache: new Map(),
-          fetcher: async () => sampleSitemap,
-          query: "x",
-        }),
-      /no sitemap_url/,
-    );
+  it("dispatches to the llms.txt path when the source's source_type is llms-txt", async () => {
+    // search_pages now routes by source_type, so calling on an llms-txt
+    // source with a sitemap-like fetcher fetches the llms.txt URL and
+    // parses it as one. This replaces the old `no sitemap_url` rejection
+    // — that branch is unreachable now that the dispatcher picks the
+    // pipeline.
+    const result = await searchPages({
+      slug: "acme",
+      registry: sitemapRegistry,
+      inScope: allSlugsExt,
+      cache: new Map(),
+      fetcher: async () => "# Acme\n\n## Docs\n\n- [Foo](https://docs.acme.example/foo): Foo.\n",
+      query: "foo",
+    });
+    assert.equal(result.source_type, "llms-txt");
+    assert.equal(result.pages[0]!.title, "Foo");
   });
 });
