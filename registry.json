@@ -241,5 +241,122 @@
     "source_type": "llms-txt",
     "tier": "official",
     "homepage": "https://elevenlabs.io/docs"
+  },
+  "nextjs": {
+    "name": "Next.js",
+    "description": "React framework for the web: App Router, Server Components, Server Actions, routing, rendering, caching, middleware, and deployment.",
+    "llms_txt_url": "https://nextjs.org/llms.txt",
+    "approved_domains": ["nextjs.org"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://nextjs.org/docs"
+  },
+  "react": {
+    "name": "React",
+    "description": "JavaScript library for building user interfaces: components, hooks, state, effects, suspense, server components, and the React reference.",
+    "llms_txt_url": "https://react.dev/llms.txt",
+    "approved_domains": ["react.dev"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://react.dev"
+  },
+  "zod": {
+    "name": "Zod",
+    "description": "TypeScript-first schema validation with static type inference: parsing, refinement, transforms, and discriminated unions.",
+    "llms_txt_url": "https://zod.dev/llms.txt",
+    "approved_domains": ["zod.dev"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://zod.dev"
+  },
+  "shadcn-ui": {
+    "name": "shadcn/ui",
+    "description": "Copy-paste React components built on Radix UI and Tailwind CSS: CLI, theming, registries, and composable primitives.",
+    "llms_txt_url": "https://ui.shadcn.com/llms.txt",
+    "approved_domains": ["ui.shadcn.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://ui.shadcn.com/docs"
+  },
+  "prisma": {
+    "name": "Prisma",
+    "description": "Next-generation TypeScript ORM: schema-first models, migrations, Prisma Client, Accelerate, and Postgres / MySQL / SQLite / MongoDB support.",
+    "llms_txt_url": "https://www.prisma.io/docs/llms.txt",
+    "approved_domains": ["www.prisma.io", "prisma.io"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://www.prisma.io/docs"
+  },
+  "copilotkit": {
+    "name": "CopilotKit",
+    "description": "React framework for building in-app AI copilots and agents: chat, generative UI, frontend actions, and runtime adapters.",
+    "llms_txt_url": "https://docs.copilotkit.ai/llms.txt",
+    "approved_domains": ["docs.copilotkit.ai"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://docs.copilotkit.ai"
+  },
+  "deepgram": {
+    "name": "Deepgram",
+    "description": "Speech-to-text, text-to-speech, and audio intelligence APIs: streaming transcription, diarization, summarization, and voice agents.",
+    "llms_txt_url": "https://developers.deepgram.com/llms.txt",
+    "approved_domains": ["developers.deepgram.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://developers.deepgram.com"
+  },
+  "anchor-browser": {
+    "name": "Anchor Browser",
+    "description": "Cloud browser API for AI agents: scraping, automation, and headless sessions with proxy and CAPTCHA handling.",
+    "llms_txt_url": "https://docs.anchorbrowser.io/llms.txt",
+    "approved_domains": ["docs.anchorbrowser.io", "anchorbrowser.io"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://docs.anchorbrowser.io"
+  },
+  "playwright": {
+    "name": "Playwright",
+    "description": "End-to-end browser automation and testing across Chromium, Firefox, and WebKit. Test runner, trace viewer, and SDKs in TypeScript / Python / Java / .NET.",
+    "sitemap_url": "https://playwright.dev/sitemap.xml",
+    "approved_domains": ["playwright.dev"],
+    "source_type": "sitemap",
+    "tier": "official",
+    "homepage": "https://playwright.dev"
+  },
+  "uploadthing": {
+    "name": "UploadThing",
+    "description": "File upload service for full-stack TypeScript apps: server SDK, React components, presigned uploads, and image transformations.",
+    "sitemap_url": "https://docs.uploadthing.com/sitemap.xml",
+    "approved_domains": ["docs.uploadthing.com"],
+    "source_type": "sitemap",
+    "tier": "official",
+    "homepage": "https://docs.uploadthing.com"
+  },
+  "slack-api": {
+    "name": "Slack API",
+    "description": "Slack platform APIs: Web API, Events API, Block Kit, Socket Mode, OAuth, Bolt SDKs in JavaScript / Python / Java, and app manifests.",
+    "sitemap_url": "https://api.slack.com/sitemap.xml",
+    "approved_domains": ["api.slack.com"],
+    "source_type": "sitemap",
+    "tier": "official",
+    "homepage": "https://api.slack.com"
+  },
+  "crawl4ai": {
+    "name": "Crawl4AI",
+    "description": "Open-source LLM-friendly web crawler and scraper: markdown extraction, structured output, and async crawling.",
+    "sitemap_url": "https://docs.crawl4ai.com/sitemap.xml",
+    "approved_domains": ["docs.crawl4ai.com"],
+    "source_type": "sitemap",
+    "tier": "official",
+    "homepage": "https://docs.crawl4ai.com"
+  },
+  "aws-sdk-js": {
+    "name": "AWS SDK for JavaScript v3",
+    "description": "Modular AWS SDK for Node.js and browsers: S3, DynamoDB, SQS, Lambda, SES, and 200+ AWS service clients with middleware and credential providers.",
+    "sitemap_url": "https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/sitemap.xml",
+    "approved_domains": ["docs.aws.amazon.com"],
+    "source_type": "sitemap",
+    "tier": "official",
+    "homepage": "https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/"
   }
 }
