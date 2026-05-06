@@ -13,6 +13,8 @@ import {
 } from "../page-pipeline.js";
 import type { SectionRef, CodeBlock } from "../sectioner.js";
 import { ToolError } from "../tool-error.js";
+import type { DeadUrlSet } from "../dead-urls.js";
+import { extractLastModified } from "../last-modified.js";
 
 export type GetPageSectionInput = {
   slug: string;
@@ -22,12 +24,20 @@ export type GetPageSectionInput = {
   registry: Registry;
   inScope: ReadonlyArray<string>;
   cache: PageCache;
+  deadUrls?: DeadUrlSet;
+  health?: LoadPageInput["health"];
   fetcher?: LoadPageInput["fetcher"];
 };
 
 export type GetPageSectionResult = {
   source: string;
   url: string;
+  tier: "official" | "community";
+  source_type: "llms-txt" | "sitemap";
+  fetched_at: string;
+  /** Vendor-declared "page last updated" timestamp from frontmatter,
+   *  when present. Same source as on get_page_outline. */
+  last_modified?: string;
   heading_path: string;
   text: string;
   tokens: number;
@@ -80,6 +90,9 @@ export async function getPageSection(
   const result: GetPageSectionResult = {
     source: entry.name,
     url: loaded.url,
+    tier: entry.tier,
+    source_type: entry.source_type,
+    fetched_at: loaded.fetchedAt.toISOString(),
     heading_path: section.heading_path,
     text: wrapped,
     tokens: part.tokens,
@@ -89,6 +102,8 @@ export async function getPageSection(
     next_sibling: section.next_sibling,
     children: section.children,
   };
+  const lastModified = extractLastModified(loaded.parsed);
+  if (lastModified) result.last_modified = lastModified;
   if (section.parts.length > 1) {
     result.part = part.part;
     result.total_parts = part.total_parts;

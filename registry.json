@@ -44,6 +44,132 @@
     "tier": "official",
     "homepage": "https://docs.n8n.io"
   },
+  "openai": {
+    "name": "OpenAI Platform",
+    "description": "GPT models, Responses API, tool use, structured outputs, embeddings, vision, audio, fine-tuning, and the Agents SDK.",
+    "llms_txt_url": "https://platform.openai.com/docs/llms.txt",
+    "approved_domains": ["platform.openai.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://platform.openai.com/docs"
+  },
+  "replicate": {
+    "name": "Replicate",
+    "description": "Run open-source AI models via API: image, video, audio, and language models on managed GPUs.",
+    "llms_txt_url": "https://replicate.com/docs/llms.txt",
+    "approved_domains": ["replicate.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://replicate.com/docs"
+  },
+  "langchain": {
+    "name": "LangChain",
+    "description": "Framework for building LLM applications with chains, agents, RAG, evaluation (LangSmith), and durable graphs (LangGraph).",
+    "llms_txt_url": "https://docs.langchain.com/llms.txt",
+    "approved_domains": ["docs.langchain.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://docs.langchain.com"
+  },
+  "mastra": {
+    "name": "Mastra",
+    "description": "TypeScript framework for building AI agents with workflows, memory, evals, and RAG.",
+    "llms_txt_url": "https://mastra.ai/docs/llms.txt",
+    "approved_domains": ["mastra.ai"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://mastra.ai/docs"
+  },
+  "vercel": {
+    "name": "Vercel",
+    "description": "Deployment platform for frontend frameworks: Functions, Edge, Cron, Cache, Blob, env vars, and runtime configuration.",
+    "llms_txt_url": "https://vercel.com/docs/llms.txt",
+    "approved_domains": ["vercel.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://vercel.com/docs"
+  },
+  "cloudflare": {
+    "name": "Cloudflare Developers",
+    "description": "Edge platform: Workers, Durable Objects, R2, D1, KV, Workers AI, Workflows, and the broader Cloudflare developer stack.",
+    "llms_txt_url": "https://developers.cloudflare.com/llms.txt",
+    "approved_domains": ["developers.cloudflare.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://developers.cloudflare.com"
+  },
+  "supabase": {
+    "name": "Supabase",
+    "description": "Postgres-backed backend platform with auth, storage, realtime, edge functions, and vector embeddings.",
+    "llms_txt_url": "https://supabase.com/docs/llms.txt",
+    "approved_domains": ["supabase.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://supabase.com/docs"
+  },
+  "convex": {
+    "name": "Convex",
+    "description": "Reactive TypeScript backend platform with database, server functions, scheduling, file storage, and auth.",
+    "llms_txt_url": "https://docs.convex.dev/llms.txt",
+    "approved_domains": ["docs.convex.dev"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://docs.convex.dev"
+  },
+  "neon": {
+    "name": "Neon Postgres",
+    "description": "Serverless Postgres with branching, autoscaling, point-in-time restore, and edge-compatible drivers.",
+    "llms_txt_url": "https://neon.com/llms.txt",
+    "approved_domains": ["neon.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://neon.com/docs"
+  },
+  "resend": {
+    "name": "Resend",
+    "description": "Email API for developers: transactional sending, domain auth, broadcasts, audiences, and React Email.",
+    "llms_txt_url": "https://resend.com/docs/llms.txt",
+    "approved_domains": ["resend.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://resend.com/docs"
+  },
+  "clerk": {
+    "name": "Clerk",
+    "description": "Authentication and user management for web and mobile apps: sign-in, organizations, sessions, and SSO.",
+    "llms_txt_url": "https://clerk.com/docs/llms.txt",
+    "approved_domains": ["clerk.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://clerk.com/docs"
+  },
+  "better-auth": {
+    "name": "Better Auth",
+    "description": "Comprehensive TypeScript authentication framework with sessions, OAuth, plugins, and a database-agnostic core.",
+    "llms_txt_url": "https://www.better-auth.com/llms.txt",
+    "approved_domains": ["www.better-auth.com", "better-auth.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://www.better-auth.com/docs"
+  },
+  "drizzle": {
+    "name": "Drizzle ORM",
+    "description": "Type-safe TypeScript ORM with SQL-like syntax, schema migrations, and Postgres / MySQL / SQLite support.",
+    "llms_txt_url": "https://orm.drizzle.team/llms.txt",
+    "approved_domains": ["orm.drizzle.team"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://orm.drizzle.team"
+  },
+  "hono": {
+    "name": "Hono",
+    "description": "Small, fast web framework for the edge: routing, middleware, validation, RPC, and multi-runtime support.",
+    "llms_txt_url": "https://hono.dev/llms.txt",
+    "approved_domains": ["hono.dev"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://hono.dev"
+  },
   "vercel-ai-sdk": {
     "name": "Vercel AI SDK",
     "description": "TypeScript toolkit for building AI-powered apps with React, Next.js, Vue, Svelte, and Node.js.",
@@ -52,5 +178,185 @@
     "source_type": "sitemap",
     "tier": "official",
     "homepage": "https://ai-sdk.dev"
+  },
+  "effect": {
+    "name": "Effect",
+    "description": "TypeScript library for building robust, composable applications with structured concurrency, error handling, and effects.",
+    "llms_txt_url": "https://effect.website/llms.txt",
+    "approved_domains": ["effect.website"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://effect.website"
+  },
+  "temporal": {
+    "name": "Temporal",
+    "description": "Durable execution platform for workflows: SDKs in Go, Java, Python, TypeScript, .NET, PHP, Ruby; activities, signals, queries, schedules, and Temporal Cloud.",
+    "llms_txt_url": "https://docs.temporal.io/llms.txt",
+    "approved_domains": ["docs.temporal.io"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://docs.temporal.io"
+  },
+  "stripe": {
+    "name": "Stripe",
+    "description": "Payments, billing, terminal, connect, identity, climate, and tax APIs with SDKs in Node, Python, Ruby, PHP, Go, .NET, Java.",
+    "llms_txt_url": "https://docs.stripe.com/llms.txt",
+    "approved_domains": ["docs.stripe.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://docs.stripe.com"
+  },
+  "twilio": {
+    "name": "Twilio",
+    "description": "Communications APIs: messaging, voice, video, email (SendGrid), Verify (2FA), Authy, Flex contact center, Studio, conversations.",
+    "llms_txt_url": "https://www.twilio.com/docs/llms.txt",
+    "approved_domains": ["www.twilio.com", "twilio.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://www.twilio.com/docs"
+  },
+  "bun": {
+    "name": "Bun",
+    "description": "Fast JavaScript runtime, bundler, test runner, and package manager. Native TypeScript / JSX, Node-compatible APIs, built-in SQLite and HTTP server.",
+    "llms_txt_url": "https://bun.com/llms.txt",
+    "approved_domains": ["bun.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://bun.com/docs"
+  },
+  "pinecone": {
+    "name": "Pinecone",
+    "description": "Vector database for production AI search and retrieval. Pinecone Assistant, inference APIs, SDKs in Python / TS / Java / Go / .NET.",
+    "llms_txt_url": "https://docs.pinecone.io/llms.txt",
+    "approved_domains": ["docs.pinecone.io"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://docs.pinecone.io"
+  },
+  "elevenlabs": {
+    "name": "ElevenLabs",
+    "description": "Voice AI APIs and SDKs: text-to-speech, voice cloning, speech-to-text, sound effects, voice changer, conversational AI agents.",
+    "llms_txt_url": "https://elevenlabs.io/docs/llms.txt",
+    "approved_domains": ["elevenlabs.io"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://elevenlabs.io/docs"
+  },
+  "nextjs": {
+    "name": "Next.js",
+    "description": "React framework for the web: App Router, Server Components, Server Actions, routing, rendering, caching, middleware, and deployment.",
+    "llms_txt_url": "https://nextjs.org/llms.txt",
+    "approved_domains": ["nextjs.org"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://nextjs.org/docs"
+  },
+  "react": {
+    "name": "React",
+    "description": "JavaScript library for building user interfaces: components, hooks, state, effects, suspense, server components, and the React reference.",
+    "llms_txt_url": "https://react.dev/llms.txt",
+    "approved_domains": ["react.dev"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://react.dev"
+  },
+  "zod": {
+    "name": "Zod",
+    "description": "TypeScript-first schema validation with static type inference: parsing, refinement, transforms, and discriminated unions.",
+    "llms_txt_url": "https://zod.dev/llms.txt",
+    "approved_domains": ["zod.dev"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://zod.dev"
+  },
+  "shadcn-ui": {
+    "name": "shadcn/ui",
+    "description": "Copy-paste React components built on Radix UI and Tailwind CSS: CLI, theming, registries, and composable primitives.",
+    "llms_txt_url": "https://ui.shadcn.com/llms.txt",
+    "approved_domains": ["ui.shadcn.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://ui.shadcn.com/docs"
+  },
+  "prisma": {
+    "name": "Prisma",
+    "description": "Next-generation TypeScript ORM: schema-first models, migrations, Prisma Client, Accelerate, and Postgres / MySQL / SQLite / MongoDB support.",
+    "llms_txt_url": "https://www.prisma.io/docs/llms.txt",
+    "approved_domains": ["www.prisma.io", "prisma.io"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://www.prisma.io/docs"
+  },
+  "copilotkit": {
+    "name": "CopilotKit",
+    "description": "React framework for building in-app AI copilots and agents: chat, generative UI, frontend actions, and runtime adapters.",
+    "llms_txt_url": "https://docs.copilotkit.ai/llms.txt",
+    "approved_domains": ["docs.copilotkit.ai"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://docs.copilotkit.ai"
+  },
+  "deepgram": {
+    "name": "Deepgram",
+    "description": "Speech-to-text, text-to-speech, and audio intelligence APIs: streaming transcription, diarization, summarization, and voice agents.",
+    "llms_txt_url": "https://developers.deepgram.com/llms.txt",
+    "approved_domains": ["developers.deepgram.com"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://developers.deepgram.com"
+  },
+  "anchor-browser": {
+    "name": "Anchor Browser",
+    "description": "Cloud browser API for AI agents: scraping, automation, and headless sessions with proxy and CAPTCHA handling.",
+    "llms_txt_url": "https://docs.anchorbrowser.io/llms.txt",
+    "approved_domains": ["docs.anchorbrowser.io", "anchorbrowser.io"],
+    "source_type": "llms-txt",
+    "tier": "official",
+    "homepage": "https://docs.anchorbrowser.io"
+  },
+  "playwright": {
+    "name": "Playwright",
+    "description": "End-to-end browser automation and testing across Chromium, Firefox, and WebKit. Test runner, trace viewer, and SDKs in TypeScript / Python / Java / .NET.",
+    "sitemap_url": "https://playwright.dev/sitemap.xml",
+    "approved_domains": ["playwright.dev"],
+    "source_type": "sitemap",
+    "tier": "official",
+    "homepage": "https://playwright.dev"
+  },
+  "uploadthing": {
+    "name": "UploadThing",
+    "description": "File upload service for full-stack TypeScript apps: server SDK, React components, presigned uploads, and image transformations.",
+    "sitemap_url": "https://docs.uploadthing.com/sitemap.xml",
+    "approved_domains": ["docs.uploadthing.com"],
+    "source_type": "sitemap",
+    "tier": "official",
+    "homepage": "https://docs.uploadthing.com"
+  },
+  "slack-api": {
+    "name": "Slack API",
+    "description": "Slack platform APIs: Web API, Events API, Block Kit, Socket Mode, OAuth, Bolt SDKs in JavaScript / Python / Java, and app manifests.",
+    "sitemap_url": "https://api.slack.com/sitemap.xml",
+    "approved_domains": ["api.slack.com"],
+    "source_type": "sitemap",
+    "tier": "official",
+    "homepage": "https://api.slack.com"
+  },
+  "crawl4ai": {
+    "name": "Crawl4AI",
+    "description": "Open-source LLM-friendly web crawler and scraper: markdown extraction, structured output, and async crawling.",
+    "sitemap_url": "https://docs.crawl4ai.com/sitemap.xml",
+    "approved_domains": ["docs.crawl4ai.com"],
+    "source_type": "sitemap",
+    "tier": "official",
+    "homepage": "https://docs.crawl4ai.com"
+  },
+  "aws-sdk-js": {
+    "name": "AWS SDK for JavaScript v3",
+    "description": "Modular AWS SDK for Node.js and browsers: S3, DynamoDB, SQS, Lambda, SES, and 200+ AWS service clients with middleware and credential providers.",
+    "sitemap_url": "https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/sitemap.xml",
+    "approved_domains": ["docs.aws.amazon.com"],
+    "source_type": "sitemap",
+    "tier": "official",
+    "homepage": "https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/"
   }
 }

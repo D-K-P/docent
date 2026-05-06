@@ -8,7 +8,7 @@
  * <urlset> children, but a <sitemapindex> pointing at another
  * <sitemapindex> is intentionally ignored to bound the fetch fan-out.
  */
-import type { Registry } from "./registry.js";
+import type { Registry, ApprovedDomain } from "./registry.js";
 import { checkDomain } from "./domain-check.js";
 import { fetchText as defaultFetchText, type Fetcher } from "./fetcher.js";
 import { parseSitemap, type SitemapUrlEntry } from "./sitemap-parser.js";
@@ -16,6 +16,7 @@ import { fetchAndScan, resolveSource } from "./pipeline-helpers.js";
 import { ToolError } from "./tool-error.js";
 import { LruCache, type CacheLike } from "./lru.js";
 import { CACHE_CAPACITY } from "./limits.js";
+import type { SourceHealth } from "./source-health.js";
 
 export type LoadedSitemap = {
   slug: string;
@@ -34,11 +35,20 @@ export type LoadSitemapInput = {
   registry: Registry;
   inScope: ReadonlyArray<string>;
   cache: SitemapCache;
+  health?: SourceHealth;
   fetcher?: Fetcher;
 };
 
-function deriveBaseUrl(approved: ReadonlyArray<string>): string {
-  return `https://${approved[0]}`;
+/**
+ * Sitemap URLs are relative to a base; we derive that from the first
+ * `approved_domains` entry. Path-scoped entries are skipped (they aren't
+ * the canonical docs host) — we want the host-only entry, which is the
+ * convention for the source's primary docs domain.
+ */
+function deriveBaseUrl(approved: ReadonlyArray<ApprovedDomain>): string {
+  const firstHostOnly = approved.find((d): d is string => typeof d === "string");
+  const host = firstHostOnly ?? (approved[0] as { host: string }).host;
+  return `https://${host}`;
 }
 
 function passesPathFilters(
@@ -66,6 +76,7 @@ export async function loadSitemap({
   registry,
   inScope,
   cache,
+  health,
   fetcher = defaultFetchText,
 }: LoadSitemapInput): Promise<LoadedSitemap> {
   const { entry } = resolveSource(slug, registry, inScope);
@@ -80,7 +91,11 @@ export async function loadSitemap({
   const cached = cache.get(slug);
   if (cached) return cached;
 
-  const raw = await fetchAndScan(sitemapUrl, fetcher);
+  const raw = await fetchAndScan(sitemapUrl, fetcher, {
+    kind: "index",
+    slug,
+    health,
+  });
   const parsed = parseSitemap(raw);
 
   let entries: SitemapUrlEntry[] = [];
@@ -96,7 +111,11 @@ export async function loadSitemap({
       eligible.map(async (child) => {
         const domainOk = checkDomain(child.loc, entry.approved_domains);
         if (!domainOk.ok) return null;
-        const childRaw = await fetchAndScan(domainOk.url.toString(), fetcher);
+        const childRaw = await fetchAndScan(domainOk.url.toString(), fetcher, {
+          kind: "index",
+          slug,
+          health,
+        });
         const childParsed = parseSitemap(childRaw);
         return childParsed.kind === "urlset" ? childParsed.urls : null;
       }),

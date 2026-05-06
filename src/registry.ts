@@ -12,12 +12,21 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
+/**
+ * Either a bare host (any path under that host is allowed) or a host
+ * scoped to a path prefix. The scoped form lets a registry entry pull
+ * primary sources off a vendor's GitHub org or trust subdomain without
+ * opening that whole host to the source — e.g. `github.com/triggerdotdev/`
+ * for LICENSE / CHANGELOG, without granting access to the rest of GitHub.
+ */
+export type ApprovedDomain = string | { host: string; path_prefix: string };
+
 export type RegistryEntry = {
   name: string;
   description: string;
   llms_txt_url?: string;
   sitemap_url?: string;
-  approved_domains: string[];
+  approved_domains: ApprovedDomain[];
   source_type: "llms-txt" | "sitemap";
   tier: "official" | "community";
   homepage: string;
@@ -100,16 +109,42 @@ function validateEntry(slug: string, raw: unknown): RegistryEntry {
     );
   }
 
-  const approved_domains = raw.approved_domains;
-  if (
-    !Array.isArray(approved_domains) ||
-    approved_domains.length === 0 ||
-    !approved_domains.every((d) => typeof d === "string" && d.length > 0)
-  ) {
+  const approved_domains_raw = raw.approved_domains;
+  if (!Array.isArray(approved_domains_raw) || approved_domains_raw.length === 0) {
     throw new RegistryError(
-      `Entry "${slug}".approved_domains must be a non-empty array of host strings.`,
+      `Entry "${slug}".approved_domains must be a non-empty array of host strings or { host, path_prefix } objects.`,
     );
   }
+  const approved_domains: ApprovedDomain[] = approved_domains_raw.map(
+    (d): ApprovedDomain => {
+      if (typeof d === "string") {
+        if (d.length === 0) {
+          throw new RegistryError(
+            `Entry "${slug}".approved_domains entries must be non-empty.`,
+          );
+        }
+        return d;
+      }
+      if (isObject(d)) {
+        const host = d.host;
+        const path_prefix = d.path_prefix;
+        if (typeof host !== "string" || host.length === 0) {
+          throw new RegistryError(
+            `Entry "${slug}".approved_domains[].host must be a non-empty string.`,
+          );
+        }
+        if (typeof path_prefix !== "string" || !path_prefix.startsWith("/")) {
+          throw new RegistryError(
+            `Entry "${slug}".approved_domains[].path_prefix must be a string starting with "/".`,
+          );
+        }
+        return { host, path_prefix };
+      }
+      throw new RegistryError(
+        `Entry "${slug}".approved_domains entries must be strings or { host, path_prefix } objects.`,
+      );
+    },
+  );
 
   const source_type = raw.source_type;
   if (source_type !== "llms-txt" && source_type !== "sitemap") {
@@ -126,7 +161,7 @@ function validateEntry(slug: string, raw: unknown): RegistryEntry {
   const entry: RegistryEntry = {
     name,
     description,
-    approved_domains: approved_domains as string[],
+    approved_domains,
     source_type,
     tier,
     homepage,

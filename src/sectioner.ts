@@ -10,7 +10,7 @@
  * receiving an unbounded blob. Code fences stay atomic across part splits.
  */
 import type { HeadingNode, ParsedPage } from "./page-parser.js";
-import { PART_CHAR_BUDGET } from "./limits.js";
+import { PART_CHAR_BUDGET, estimateTokens } from "./limits.js";
 
 export const ROOT_HEADING_PATH = "_root";
 export const HEADING_PATH_SEP = " > ";
@@ -45,10 +45,6 @@ export type SectionData = {
 };
 
 export type SectionTree = Map<string, SectionData>;
-
-export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 4);
-}
 
 function preview(text: string): string {
   const oneLine = text.replace(/\s+/g, " ").trim();

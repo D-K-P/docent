@@ -171,4 +171,78 @@ describe("validateRegistry", () => {
       /lowercase letters, digits, and hyphens/,
     );
   });
+
+  it("accepts a path-scoped approved_domains entry", () => {
+    const reg = validateRegistry({
+      x: {
+        name: "x",
+        description: "d",
+        llms_txt_url: "https://x.example/llms.txt",
+        approved_domains: [
+          "x.example",
+          { host: "github.com", path_prefix: "/x-org/" },
+        ],
+        source_type: "llms-txt",
+        tier: "official",
+        homepage: "https://x.example",
+      },
+    });
+    assert.equal(reg.x!.approved_domains.length, 2);
+    const scoped = reg.x!.approved_domains[1];
+    assert.deepEqual(scoped, { host: "github.com", path_prefix: "/x-org/" });
+  });
+
+  it("rejects a path-scoped entry without leading slash on path_prefix", () => {
+    assert.throws(
+      () =>
+        validateRegistry({
+          x: {
+            name: "x",
+            description: "d",
+            llms_txt_url: "https://x.example/llms.txt",
+            approved_domains: [{ host: "github.com", path_prefix: "x-org/" }],
+            source_type: "llms-txt",
+            tier: "official",
+            homepage: "https://x.example",
+          },
+        }),
+      /path_prefix must be a string starting with "\/"/,
+    );
+  });
+
+  it("rejects a path-scoped entry with missing host", () => {
+    assert.throws(
+      () =>
+        validateRegistry({
+          x: {
+            name: "x",
+            description: "d",
+            llms_txt_url: "https://x.example/llms.txt",
+            approved_domains: [{ path_prefix: "/x-org/" }],
+            source_type: "llms-txt",
+            tier: "official",
+            homepage: "https://x.example",
+          },
+        }),
+      /host must be a non-empty string/,
+    );
+  });
+
+  it("rejects approved_domains entries that are neither strings nor objects", () => {
+    assert.throws(
+      () =>
+        validateRegistry({
+          x: {
+            name: "x",
+            description: "d",
+            llms_txt_url: "https://x.example/llms.txt",
+            approved_domains: [42],
+            source_type: "llms-txt",
+            tier: "official",
+            homepage: "https://x.example",
+          },
+        }),
+      /must be strings or \{ host, path_prefix \} objects/,
+    );
+  });
 });

@@ -1,26 +1,51 @@
 /**
- * Verifies a URL's host is on a registry entry's `approved_domains` list.
+ * Verifies a URL's host (and optionally path prefix) is on a registry
+ * entry's `approved_domains` allowlist. The first defense layer in
+ * every page-level pipeline; runs before any network call.
  *
- * Exact-match only — no wildcards, no subdomain inheritance. Case-insensitive,
- * trailing dots normalized. Rejects non-http(s) schemes (e.g. `javascript:`,
- * `data:`). The first defense layer in `get_api_page`; runs before any fetch.
+ * Two entry shapes:
+ *   - `"docs.vendor.com"` — bare host, any path under it is allowed.
+ *   - `{ host, path_prefix }` — host scoped to a path-segment prefix.
+ *     Lets a source pull cross-domain primary sources (LICENSE on a
+ *     GitHub org, trust pages, spec files) without opening that whole
+ *     host. Path matching is segment-bounded — `/inngest` does NOT
+ *     match `/inngestbar`, only `/inngest` itself or `/inngest/...`.
+ *
+ * Exact host match either way. No wildcards, no subdomain inheritance.
+ * Case-insensitive on host, case-sensitive on path. Trailing dots
+ * normalised. Rejects non-http(s) schemes (e.g. `javascript:`, `data:`).
  */
+import type { ApprovedDomain } from "./registry.js";
+
 export type DomainCheckResult =
   | { ok: true; url: URL }
   | { ok: false; reason: string };
 
+function normaliseHost(host: string): string {
+  return host.toLowerCase().replace(/\.$/, "");
+}
+
 /**
- * Verify that `url`'s host exactly matches one of `approvedDomains`.
- *
- * Rules:
- *   - Must be parseable as a URL.
- *   - Scheme must be http or https.
- *   - Host comparison is case-insensitive, exact match (no wildcard, no subdomain match).
- *   - Trailing dot on the host is normalized away.
+ * Segment-bounded prefix match: `path` must equal `prefix`, OR start
+ * with `prefix` followed by `/`. So `/inngest` matches `/inngest` and
+ * `/inngest/foo`, but NOT `/inngestbar`. This avoids the classic
+ * substring-prefix footgun.
  */
+function pathMatchesPrefix(path: string, prefix: string): boolean {
+  if (path === prefix) return true;
+  const stripped = prefix.endsWith("/") ? prefix.slice(0, -1) : prefix;
+  return path === stripped || path.startsWith(stripped + "/");
+}
+
+function describe(entry: ApprovedDomain): string {
+  return typeof entry === "string"
+    ? entry
+    : `${entry.host}${entry.path_prefix}`;
+}
+
 export function checkDomain(
   rawUrl: string,
-  approvedDomains: string[],
+  approvedDomains: ReadonlyArray<ApprovedDomain>,
 ): DomainCheckResult {
   let parsed: URL;
   try {
@@ -36,15 +61,23 @@ export function checkDomain(
     };
   }
 
-  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
-  const allowed = approvedDomains.map((d) => d.toLowerCase().replace(/\.$/, ""));
+  const host = normaliseHost(parsed.hostname);
+  const path = parsed.pathname;
 
-  if (!allowed.includes(host)) {
-    return {
-      ok: false,
-      reason: `Host "${host}" is not in approved_domains [${allowed.join(", ")}]`,
-    };
+  for (const entry of approvedDomains) {
+    if (typeof entry === "string") {
+      if (normaliseHost(entry) === host) return { ok: true, url: parsed };
+      continue;
+    }
+    if (normaliseHost(entry.host) !== host) continue;
+    if (pathMatchesPrefix(path, entry.path_prefix)) {
+      return { ok: true, url: parsed };
+    }
   }
 
-  return { ok: true, url: parsed };
+  const allowed = approvedDomains.map(describe).join(", ");
+  return {
+    ok: false,
+    reason: `Host "${host}" / path "${path}" is not in approved_domains [${allowed}]`,
+  };
 }

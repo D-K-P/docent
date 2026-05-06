@@ -12,6 +12,8 @@ export type DocSummary = {
   name: string;
   description: string;
   homepage: string;
+  tier: "official" | "community";
+  source_type: "llms-txt" | "sitemap";
 };
 
 export function listDocs(
@@ -27,6 +29,8 @@ export function listDocs(
         name: entry.name,
         description: entry.description,
         homepage: entry.homepage,
+        tier: entry.tier,
+        source_type: entry.source_type,
       };
     });
 }

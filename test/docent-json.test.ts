@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadDocentConfig } from "../src/docent-json.ts";
+import { loadDocentConfig, resolveScope } from "../src/docent-json.ts";
 
 function withTempDir(fn: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "docent-test-"));
@@ -17,36 +17,36 @@ function withTempDir(fn: (dir: string) => void): void {
 describe("loadDocentConfig", () => {
   it("returns null apis when no docent.json exists", () => {
     withTempDir((dir) => {
-      const result = loadDocentConfig(["a", "b"], dir);
-      assert.equal(result.apis, null);
+      const result = loadDocentConfig(dir);
+      assert.equal(result.rawApis, null);
       assert.equal(result.path, null);
-      assert.deepEqual(result.unknown, []);
+      assert.equal(result.extendsPath, null);
     });
   });
 
-  it("filters in-scope to known slugs", () => {
+  it("returns the raw apis list (filtering happens in resolveScope)", () => {
     withTempDir((dir) => {
       writeFileSync(
         join(dir, "docent.json"),
         JSON.stringify({ apis: ["a", "ghost"] }),
       );
-      const result = loadDocentConfig(["a", "b"], dir);
-      assert.deepEqual(result.apis, ["a"]);
-      assert.deepEqual(result.unknown, ["ghost"]);
+      const result = loadDocentConfig(dir);
+      assert.deepEqual(result.rawApis, ["a", "ghost"]);
+      assert.equal(result.extendsPath, null);
     });
   });
 
   it("rejects malformed JSON", () => {
     withTempDir((dir) => {
       writeFileSync(join(dir, "docent.json"), "{ not json }");
-      assert.throws(() => loadDocentConfig(["a"], dir), /Could not parse/);
+      assert.throws(() => loadDocentConfig(dir), /Could not parse/);
     });
   });
 
   it("rejects when apis is not an array", () => {
     withTempDir((dir) => {
       writeFileSync(join(dir, "docent.json"), JSON.stringify({ apis: "a" }));
-      assert.throws(() => loadDocentConfig(["a"], dir), /apis.*array/);
+      assert.throws(() => loadDocentConfig(dir), /apis.*array/);
     });
   });
 
@@ -56,7 +56,53 @@ describe("loadDocentConfig", () => {
         join(dir, "docent.json"),
         JSON.stringify({ apis: ["a", 1] }),
       );
-      assert.throws(() => loadDocentConfig(["a"], dir), /must be a string/);
+      assert.throws(() => loadDocentConfig(dir), /must be a string/);
     });
+  });
+
+  it("resolves the extends path relative to docent.json", () => {
+    withTempDir((dir) => {
+      writeFileSync(join(dir, "local.json"), JSON.stringify({}));
+      writeFileSync(
+        join(dir, "docent.json"),
+        JSON.stringify({ apis: ["a"], extends: "./local.json" }),
+      );
+      const result = loadDocentConfig(dir);
+      assert.equal(result.extendsPath, join(dir, "local.json"));
+    });
+  });
+
+  it("rejects extends pointing at a missing file", () => {
+    withTempDir((dir) => {
+      writeFileSync(
+        join(dir, "docent.json"),
+        JSON.stringify({ extends: "./nope.json" }),
+      );
+      assert.throws(() => loadDocentConfig(dir), /does not exist/);
+    });
+  });
+
+  it("rejects non-string extends", () => {
+    withTempDir((dir) => {
+      writeFileSync(
+        join(dir, "docent.json"),
+        JSON.stringify({ extends: 42 }),
+      );
+      assert.throws(() => loadDocentConfig(dir), /must be a non-empty string/);
+    });
+  });
+});
+
+describe("resolveScope", () => {
+  it("returns null apis when rawApis is null (no filter)", () => {
+    const r = resolveScope(null, ["a", "b"]);
+    assert.equal(r.apis, null);
+    assert.deepEqual(r.unknown, []);
+  });
+
+  it("filters known slugs and surfaces unknowns", () => {
+    const r = resolveScope(["a", "ghost", "b"], ["a", "b"]);
+    assert.deepEqual(r.apis, ["a", "b"]);
+    assert.deepEqual(r.unknown, ["ghost"]);
   });
 });

@@ -14,8 +14,9 @@ import {
   type LoadPageInput,
   type PageCache,
 } from "../page-pipeline.js";
-import type { ParsedPage } from "../page-parser.js";
-import { DESCRIPTION_MAX_CHARS } from "../limits.js";
+import type { DeadUrlSet } from "../dead-urls.js";
+import { extractLastModified } from "../last-modified.js";
+import { deriveTitle, deriveDescription } from "../page-derivations.js";
 
 export type OutlineEntry = {
   heading_path: string;
@@ -27,10 +28,16 @@ export type OutlineEntry = {
 export type GetPageOutlineResult = {
   source: string;
   url: string;
+  tier: "official" | "community";
+  source_type: "llms-txt" | "sitemap";
+  fetched_at: string;
+  /** Vendor-declared "page last updated" timestamp from frontmatter,
+   *  when present (lastmod / updated / lastUpdated etc.). Surfaced for
+   *  fact-check workflows that need to know when a claim was last true. */
+  last_modified?: string;
   title: string;
   description: string;
   metadata: Record<string, unknown>;
-  fetched_at: string;
   outline: OutlineEntry[];
   empty?: true;
 };
@@ -41,40 +48,10 @@ export type GetPageOutlineInput = {
   registry: Registry;
   inScope: ReadonlyArray<string>;
   cache: PageCache;
+  deadUrls?: DeadUrlSet;
+  health?: LoadPageInput["health"];
   fetcher?: LoadPageInput["fetcher"];
 };
-
-function deriveTitle(parsed: ParsedPage): string {
-  const fm = parsed.frontmatter;
-  if (typeof fm.title === "string" && fm.title.trim()) return fm.title.trim();
-  // The HTML parser stuffs <title> into frontmatter under the same key, so the
-  // check above already covers the format=html case.
-  const firstH1 = parsed.headings.find((h) => h.level === 1);
-  if (firstH1) return firstH1.text;
-  const firstHeading = parsed.headings[0];
-  if (firstHeading) return firstHeading.text;
-  return "";
-}
-
-function deriveDescription(parsed: ParsedPage): string {
-  const fm = parsed.frontmatter;
-  if (typeof fm.description === "string" && fm.description.trim()) {
-    return fm.description.trim();
-  }
-  const firstHeading = parsed.headings[0];
-  const region = firstHeading
-    ? parsed.body.slice(firstHeading.bodyStart, firstHeading.bodyEnd)
-    : parsed.body;
-  const firstParagraph = region
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .find((p) => p.length > 0);
-  if (!firstParagraph) return "";
-  const oneLine = firstParagraph.replace(/\s+/g, " ");
-  return oneLine.length > DESCRIPTION_MAX_CHARS
-    ? oneLine.slice(0, DESCRIPTION_MAX_CHARS - 1) + "…"
-    : oneLine;
-}
 
 export async function getPageOutline(
   input: GetPageOutlineInput,
@@ -98,12 +75,16 @@ export async function getPageOutline(
   const result: GetPageOutlineResult = {
     source: entry.name,
     url: loaded.url,
+    tier: entry.tier,
+    source_type: entry.source_type,
+    fetched_at: loaded.fetchedAt.toISOString(),
     title: deriveTitle(loaded.parsed),
     description: deriveDescription(loaded.parsed),
     metadata: loaded.parsed.frontmatter,
-    fetched_at: loaded.fetchedAt.toISOString(),
     outline,
   };
+  const lastModified = extractLastModified(loaded.parsed);
+  if (lastModified) result.last_modified = lastModified;
   if (loaded.empty) result.empty = true;
   return result;
 }

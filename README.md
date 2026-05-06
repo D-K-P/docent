@@ -1,14 +1,38 @@
 # docent
 
-> A lightweight MCP server that gives AI coding assistants accurate, low-token lookups against the official docs of the libraries, APIs, and platforms they're building with. So they write against today's docs, not the snapshot frozen into their training data.
+> A verifiable evidence layer for AI assistants. An MCP server that fetches official vendor docs over a strict allowlist, returns each result with a live URL, a fetch timestamp, and a corpus tier — so the *retrieval* is reproducible and traceable, even if the model's interpretation of it isn't.
 
 ## Why
 
-AI coding assistants are confidently wrong about the libraries and platforms they're working with. They call methods that got renamed, write configs in last year's shape, and recommend patterns that were deprecated six months ago. The fix is to let them read the docs at request time, but most retrieval tools either ship whole pages (token bloat) or summarise content into prose (a fresh hallucination layer).
+AI coding assistants are confidently wrong about the libraries and platforms they're working with. They call methods that got renamed, write configs in last year's shape, recommend patterns deprecated months ago. The fix is to let them read the docs at request time, but most retrieval tools either ship whole pages (token bloat) or summarise content into prose (a fresh hallucination layer).
 
-docent does neither. It reads the official `llms.txt` for whatever you're querying (an SDK, a platform, an API, a workflow tool) and serves up small, addressable slices of it: source overviews, page search, heading outlines, single-section chunks with structured code blocks. The assistant picks what to read; docent fetches it live, scans it for injection, and wraps it with provenance. No crawler, no embeddings, no cloud.
+docent does neither. It reads vendor-published artifacts (`llms.txt`, `sitemap.xml`) and serves small, addressable slices: source overviews, page search with a `coverage` signal, heading outlines, single-section chunks. The assistant picks every URL it touches; docent fetches it live, scans it for injection, and returns it with a provenance envelope.
 
-In real audits the round-trip flow uses roughly 7-10x fewer tokens per verified fact than fetching whole pages, with the same accuracy.
+What docent gives you, four axes:
+
+- **Provenance.** Every result carries the URL it came from. The model can choose to cite or not — that part stays model-dependent — but the URL is real, vendor-controlled, and was fetched this session.
+- **Control-flow.** The assistant chose every URL it touched. No silent server-side fan-out, no heuristic recovery. What's in the transcript is what got fetched. Opt-in fan-out exists (`with_excerpts: true`) but is bounded, declared, and tagged in the response.
+- **Freshness.** Every response carries `fetched_at`. Pages with vendor-declared `last_modified` surface it. Stale citations announce themselves instead of hiding.
+- **Corpus integrity.** The registry is `tier: "official"` — vendor-published artifacts only. No crawled mirrors, no community dumps. The `coverage` field (`strong` / `weak` / `none`) tells the model when search probably didn't find the topic, so it can refuse rather than stretch a low-score guess.
+
+## What docent doesn't guarantee
+
+- **It doesn't validate the model's reasoning over fetched content.** A model can fetch the right URL and still misread what's on the page. docent has no defense against that and no retrieval tool does.
+- **Citation discipline is model-dependent.** docent wraps responses in `<docent:doc source="URL">` and asks the model to cite with `<docent:cite>`. Whether the model honours that contract is up to the model. Treat the citation tags as a soft layer, not a guarantee.
+- **It doesn't audit the vendor.** If `docs.vendor.com` gets compromised at the source, docent serves compromised content (the injection scan catches forged docent wrappers and model-format token leaks; it doesn't catch a vendor publishing wrong information).
+- **The trust model assumes you trust the local docent process.** Run an unmodified release; the metadata fields (`tier`, `fetched_at`, `coverage`) are server-asserted, not cryptographically attested.
+
+This is a narrower claim than "claim provenance" or "audit-grade citations" — but it's defensible. docent shrinks the surface area where a hallucination can hide; it does not eliminate it.
+
+## Non-goals
+
+docent deliberately doesn't do these:
+
+- **No crawler, no embeddings, no vector search, no BM25.** Vendor-published artifacts only.
+- **No persistent storage.** Live fetch per session, in-memory cache per session.
+- **No server-side fan-out.** The assistant picks every URL it touches.
+- **No claim verification, coverage scoring, or synthesis.** Evidence with provenance is what docent returns; judgement stays with the assistant.
+- **No silent recovery.** When upstream URLs break, docent says so plainly and points the assistant at the recovery path. It does not auto-retry behind your back.
 
 ## Install
 
@@ -38,30 +62,48 @@ In **Cursor** (`~/.cursor/mcp.json`):
 }
 ```
 
-Restart your editor. docent is now exposed as seven tools.
+Restart your editor. docent is now exposed as six tools.
 
 ## How it works
 
 Retrieval mirrors how a developer reads docs: scan the registry, search a source, scan one page's structure, read one section.
 
-1. `list_docs()`. Which doc sources are in scope.
-2. `get_doc_index(source)` / `search_doc_pages(source, query)`. Overview and search for sources that publish a curated `llms.txt`.
-3. `search_site_pages(source, query)`. Search for sources that publish only a `sitemap.xml`.
-4. `get_page_outline(source, url)`. Page metadata + heading tree, no body text.
+1. `list_docs()`. Which doc sources are in scope. Each entry carries `tier` and `source_type` so the assistant can weight trust.
+2. `get_doc_index(source)`. Title, summary, total page count, and category counts for `llms.txt` sources.
+3. `search_pages(source, { query?, category? })`. Ranked page search across both `llms.txt` and `sitemap.xml` sources. Returns a `coverage` signal — `strong` / `weak` / `none` — so the assistant can refuse to confabulate when the docs probably don't cover the topic.
+4. `get_page_outline(source, url)`. Page metadata + heading tree. No body. Each entry has `tokens_est` and `code_blocks_est`.
 5. `get_page_section(source, url, heading_path)`. One section's prose plus a structured `code_blocks` array and references to walk to neighbouring sections.
-6. `get_page_full(source, url)`. Fallback for the rare case where you really do want the whole page.
+6. `get_page_full(source, url)`. Fallback only. Refused with `page_too_large` above 25k tokens — the error names the top-level headings so the assistant lands on the right `get_page_section` call instead of dumping a wall of text.
 
-Each call returns a small payload and points to what to read next. The assistant picks every URL it touches, so citations stay honest.
+Each call returns a small payload and points to what to read next. The assistant picks every URL it touches.
 
-## Constraints
+### Example round-trip
 
-docent stays small on purpose. The things it deliberately doesn't do are the things that would slow it down, complicate the trust story, or push it toward becoming a heavier RAG system.
+User asks: *"What's the right way to handle retries in Trigger.dev?"*
 
-- **No persistent storage.** No crawler, no dictionary repo, no git-pinned snapshots, no background indexing. Live fetch per session, in-memory cache per session, that's it.
-- **No embeddings, no vector search, no BM25, no crawler.** docent only consumes vendor-published artifacts: `llms.txt`, `sitemap.xml` (`openapi.json` is on the roadmap). Anything that requires inferring structure from rendered HTML is rejected. The assistant is the ranker; tools score entries by plain substring match.
-- **No server-side fan-out.** When you call a tool, the server fetches the URL you asked for and nothing more. No "let me grab five candidate pages and rank them for you" magic.
-- **No claim verification, no coverage primitive, no synthesis.** docent returns evidence with provenance; judging it stays with the calling assistant. Baking verdicts into the server would mean owning prompts, models, and a whole new failure mode.
-- **No full-page read as the default verb.** The tool surface is the discipline. `get_page_full` exists as a deliberate fallback for high-stakes verification, and the routine flow stays surgical.
+```text
+1. search_pages("trigger-dev", { query: "retries" })
+   → ranked pages, top hit: /docs/errors-retrying
+     coverage: "strong"
+
+2. get_page_outline("trigger-dev", ".../errors-retrying")
+   → headings: "Retrying" > "Default retrying", "Configuring retrying", "Manual retrying"
+     (code_blocks_est: 0, 3, 1)
+
+3. get_page_section("trigger-dev", ".../errors-retrying", "Retrying > Configuring retrying")
+   → one section's prose + 3 code blocks, wrapped in <docent:doc source="...">
+```
+
+Three calls, one cited answer with provenance.
+
+## Failure modes
+
+When upstream lies, docent says so plainly and points at recovery — it doesn't paper over and doesn't auto-retry silently.
+
+- **404 on a vendor-advertised URL.** The error returns a structured `suggested_recovery` block — a pre-filled `search_pages` call with topic terms derived from the failed URL. The dead URL is filtered from search results for the rest of the session so the assistant can't loop on it.
+- **Vendor docs server hangs or 5xx-loops.** Per-fetch 10-second timeout. After 3 consecutive failures on a single source, that source is marked unreachable for the rest of the session and subsequent calls short-circuit with `vendor_unreachable` instead of waiting on another timeout.
+- **Page too large for the fallback.** `get_page_full` refuses above 25k tokens with `page_too_large`. The error includes the top-level heading list so the assistant lands on the right `get_page_section` call.
+- **Weak match.** Search responses always carry `coverage` (`strong` | `weak` | `none`). The assistant should report "couldn't find evidence" when `coverage` is `weak` or `none` rather than stretching a low-score guess.
 
 The whole runtime is live HTTP fetches against approved domains, a markdown parser, a section tree builder, and a small regex set. You can read the source in one sitting.
 
@@ -76,6 +118,19 @@ Drop a `docent.json` in your project root to limit which sources docent exposes:
 ```
 
 If absent, every registered source is in scope.
+
+### CLI
+
+The same `docent` bin doubles as a CLI for editing this file:
+
+```bash
+docent list             # registered slugs + current scope
+docent add anthropic    # add to ./docent.json
+docent remove anthropic # remove from ./docent.json
+docent help             # full usage
+```
+
+After `add` / `remove`, reconnect docent in your editor (e.g. `/mcp`) for the change to take effect.
 
 ## Tools
 
@@ -114,7 +169,40 @@ Fetches the source's `llms.txt` once per session and returns a structural overvi
 }
 ```
 
-### `search_doc_pages(source, { query?, category? })`
+### `search_pages(source, { query?, category? })`
+
+Find pages within one source. Dispatches on the source's `source_type` (`llms-txt` or `sitemap`); the response shape is uniform either way.
+
+- Each page is scored by how many query tokens appear in its title, category, description, or URL path. Queries split on whitespace, code-shaped separators (`. _ - /`), and camelCase boundaries — so `wait.createToken` matches `/docs/wait` and `/api/create-token`.
+- Cap auto-narrows to 5 results when the top score clearly dominates the runner-up (≥ 2× #2). Tightly clustered scores stay at the full cap of 15.
+- Every response carries a `coverage` field — `strong` / `weak` / `none` — plus a `coverage_reason`. Use it: when coverage is `weak` or `none`, surface that to the user instead of confabulating beyond the page content.
+- URLs proven dead earlier in this session are filtered out so you can't loop on a stale URL the suggested-recovery flow pointed back at.
+
+At least one of `query` or `category` must be provided.
+
+```json
+{
+  "source": "Vercel AI SDK",
+  "source_type": "sitemap",
+  "tier": "official",
+  "fetched_at": "2026-05-01T19:30:00Z",
+  "base_url": "https://ai-sdk.dev",
+  "total_pages": 487,
+  "filter": { "query": "streaming foundations" },
+  "pages": [
+    {
+      "url": "https://ai-sdk.dev/docs/foundations/streaming",
+      "path": "/docs/foundations/streaming",
+      "title": "Streaming"
+    }
+  ],
+  "coverage": "strong",
+  "coverage_reason": "Top result matches 2/2 query tokens with 4 candidates above the score floor.",
+  "next_step": "Call get_page_outline on a result before fetching content; reach for get_page_full only when you genuinely need the whole page."
+}
+```
+
+Three layers, in order of strength:
 
 Find pages within one source. Each page is scored by how many query tokens appear in its title, category, description, or URL path; results are returned ranked best-first. Pass `category` to scope to one top-level section.
 
@@ -126,18 +214,15 @@ Find pages in a sitemap-backed source. Use when the registry entry advertises a 
 
 Returns `path` (relative to `base_url`) instead of full URLs to save tokens. Each page is scored by how many query tokens appear in the URL path or a title synthesised from the last URL segment.
 
-```json
-{
-  "source": "Vercel AI SDK",
-  "base_url": "https://ai-sdk.dev",
-  "total_pages": 487,
-  "filter": { "query": "streaming foundations" },
-  "pages": [
-    { "path": "/docs/foundations/streaming",       "title": "Streaming" },
-    { "path": "/docs/ai-sdk-core/generating-text", "title": "Generating Text" }
-  ]
-}
-```
+## Trust model
+
+**The URL is the hard boundary. The model is the soft defense. The notice tells the truth.**
+
+Three layers, in order of strength:
+
+**The URL is the hard boundary. The model is the soft defense. The notice tells the truth.**
+
+Three layers, in order of strength:
 
 Capped at 100 results with `truncated: true` when applicable.
 
@@ -205,26 +290,71 @@ If the runtime scan trips, the page is refused with an MCP error and the URL is 
 
 ## Registry
 
-`registry.json` ships with these sources, all official:
+`registry.json` ships with 27 sources, all `tier: "official"`. Live status: see [STATUS.md](./STATUS.md), regenerated by `pnpm validate-registry`.
 
-| Slug          | Source                          |
-| ------------- | ------------------------------- |
-| `anthropic`   | Anthropic Claude API            |
-| `trigger-dev` | Trigger.dev                     |
-| `fal-ai`      | fal.ai                          |
-| `exa`         | Exa                             |
-| `n8n`         | n8n                             |
-| `vercel-ai-sdk` | Vercel AI SDK                 |
+| Slug            | Source                | What it covers                                                                  |
+| --------------- | --------------------- | ------------------------------------------------------------------------------- |
+| `anthropic`     | Anthropic Claude API  | Claude models, Messages API, tool use, streaming, prompt caching, agent SDK     |
+| `openai`        | OpenAI Platform       | GPT, Responses API, tool use, structured outputs, embeddings, audio, Agents SDK |
+| `replicate`     | Replicate             | Run open-source AI models via API on managed GPUs                               |
+| `fal-ai`        | fal.ai                | Generative AI inference: image, video, audio, 3D models on serverless GPU       |
+| `elevenlabs`    | ElevenLabs            | Voice AI: TTS, voice cloning, STT, sound effects, conversational agents         |
+| `pinecone`      | Pinecone              | Vector database for production AI search and retrieval                          |
+| `langchain`     | LangChain             | LLM apps: chains, agents, RAG, LangSmith evals, LangGraph durable graphs        |
+| `mastra`        | Mastra                | TS framework for AI agents: workflows, memory, evals, RAG                       |
+| `vercel-ai-sdk` | Vercel AI SDK         | TypeScript toolkit for AI apps in React, Next.js, Vue, Svelte, Node             |
+| `vercel`        | Vercel                | Deployment platform: Functions, Edge, Cron, Cache, Blob, env vars               |
+| `cloudflare`    | Cloudflare Developers | Workers, Durable Objects, R2, D1, KV, Workers AI, Workflows                     |
+| `supabase`      | Supabase              | Postgres backend: auth, storage, realtime, edge functions, vectors              |
+| `convex`        | Convex                | Reactive TS backend: database, functions, scheduling, file storage              |
+| `neon`          | Neon Postgres         | Serverless Postgres with branching, autoscaling, edge drivers                   |
+| `stripe`        | Stripe                | Payments, billing, terminal, connect, identity, climate, tax APIs               |
+| `twilio`        | Twilio                | Communications APIs: messaging, voice, video, email (SendGrid), Verify          |
+| `resend`        | Resend                | Email API: transactional sending, broadcasts, audiences, React Email            |
+| `clerk`         | Clerk                 | Auth and user management: sign-in, organizations, sessions, SSO                 |
+| `better-auth`   | Better Auth           | TypeScript auth framework: sessions, OAuth, plugins, DB-agnostic core           |
+| `drizzle`       | Drizzle ORM           | Type-safe TS ORM with SQL-like syntax for Postgres / MySQL / SQLite             |
+| `hono`          | Hono                  | Small, fast edge web framework: routing, middleware, validation, RPC            |
+| `bun`           | Bun                   | Fast JS runtime, bundler, test runner, package manager. Native TS / JSX         |
+| `effect`        | Effect                | TS library for robust apps: structured concurrency, error handling, effects     |
+| `trigger-dev`   | Trigger.dev           | Background jobs framework: retries, queues, schedules, realtime, agent patterns |
+| `temporal`      | Temporal              | Durable execution: workflows, activities, signals, schedules, Temporal Cloud    |
+| `n8n`           | n8n                   | Workflow automation with 400+ integrations, custom nodes, REST API              |
+| `exa`           | Exa                   | Neural web search API with content retrieval and structured outputs             |
+
+### Adding a source
+
+PRs adding a new source are welcome. See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full minimum-viable-source policy. Short version: vendor-published artifact only, ≥ 50 entries, ≤ 3 approved domains, `pnpm validate-registry` passes.
+
+`approved_domains` accepts either a bare host (any path under that host is allowed) or a `{ host, path_prefix }` object (host scoped to a path-segment prefix). Use the scoped form when a primary source lives on a different host — e.g. a GitHub org for LICENSE / CHANGELOG without opening all of GitHub:
+
+```json
+"approved_domains": [
+  "docs.vendor.com",
+  { "host": "github.com", "path_prefix": "/vendor-org/" }
+]
+```
+
+## Environment
+
+| Var | What it does |
+| --- | --- |
+| `DOCENT_DEBUG=1` | Logs every MCP tool call (input + outcome) to stderr. Useful when wiring docent into a new editor or debugging an agent loop. |
+| `DOCENT_TELEMETRY=1` | Opt-in local logging. Writes one JSONL line per tool call to `~/.docent/telemetry-YYYYMMDD.log`. **File-only — never phones home.** Send the log voluntarily when reporting an issue. Off by default. |
 
 ## Development
 
 ```bash
 pnpm install
-pnpm test
+pnpm test                # 150+ tests
 pnpm typecheck
 pnpm build
-pnpm validate-registry   # hits the live URLs in registry.json
+pnpm validate-registry   # hits the live URLs in registry.json, regenerates STATUS.md
 ```
+
+## Security
+
+See [SECURITY.md](./SECURITY.md) for the threat model, acknowledged limits, and disclosure path.
 
 ## License
 
