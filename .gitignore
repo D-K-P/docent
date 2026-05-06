@@ -18,3 +18,7 @@ spec.md
 
 # Session-internal tooling artifacts (specs, plans from brainstorming skills)
 docs/superpowers/
+
+# Internal planning + decision logs — kept local, not committed
+V0.2-PLAN.md
+DECISIONS.md

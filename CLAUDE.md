@@ -50,15 +50,15 @@ Three layers, hard to soft.
 
 For future-self context, so we don't relitigate.
 
-- **Building a Context7-style dictionary** (crawler + chunks + embeddings + git-versioned snapshots): rejected. Wrong product. Heavy infra, kills the live-freshness moat.
+- **Building a crawler-backed dictionary** (crawler + chunks + embeddings + git-versioned snapshots): rejected. Wrong product. Heavy infra, kills the live-freshness moat.
 - **Fan-out fetch on every query** (server fetches top N pages, ranks chunks, returns best): rejected. Conflates "give me docs" with "judge them," and the model didn't pick the URLs.
 - **`verify_claim(api, claim)` primitive**: rejected. Outer-loop concern. Belongs in a slash command or repo workflow, not in docent.
-- **Pre-extracted code-block index**: deferred. Would help for code-snippet-shaped claims (the one workflow where Context7 still wins), but the current `code_blocks_est` + `code_blocks` fields close most of the gap. Revisit only if real audits show it's still felt.
+- **Pre-extracted code-block index**: deferred. Would help for code-snippet-shaped claims (the one workflow where pre-indexed snippet retrieval still wins), but the current `code_blocks_est` + `code_blocks` fields close most of the gap. Revisit only if real audits show it's still felt.
 
 ## Trade-offs we've accepted
 
 - **Cold-start without URL knowledge** depends on `search_doc_pages(query)` ranking well. When a vendor's `llms.txt` has rich descriptions (Trigger.dev), this is a one-call answer. When it's bare titles only (n8n), the assistant has to walk outline + section. Live with it; the upstream fix is a vendor-side `llms.txt` improvement.
-- **Code-snippet-shaped claims** like "show me how to use `ai.tool()`" still take 3 calls (index → outline → chunk) versus context7's 1. Closing this needs either bounded fan-out or a code-only index. Not yet justified.
+- **Code-snippet-shaped claims** like "show me how to use `ai.tool()`" still take 3 calls (index → outline → chunk) versus a single call against a pre-extracted snippet index. Closing this needs either bounded fan-out or a code-only index. Not yet justified.
 - **Proving absence** ("docs don't say X exists") is hard. Both docent and any retrieval tool struggle. The honest answer is "couldn't find evidence either way," not a synthesised verdict.
 
 ## Testing
