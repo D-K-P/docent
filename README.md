@@ -1,21 +1,28 @@
 # docent
 
-> Claim provenance for AI-generated content. An MCP server that gives every fact your assistant cites a verifiable source URL, freshness signal, and corpus tier — so claims are auditable, not inferred.
+> A verifiable evidence layer for AI assistants. An MCP server that fetches official vendor docs over a strict allowlist, returns each result with a live URL, a fetch timestamp, and a corpus tier — so the *retrieval* is reproducible and traceable, even if the model's interpretation of it isn't.
 
 ## Why
 
-When an AI assistant writes code, drafts marketing copy, or fact-checks a document, the question that matters isn't "did it sound right?" — it's "where did each claim come from, and is the source still saying that today?" Most retrieval tools answer the first; docent answers the second.
+AI coding assistants are confidently wrong about the libraries and platforms they're working with. They call methods that got renamed, write configs in last year's shape, recommend patterns deprecated months ago. The fix is to let them read the docs at request time, but most retrieval tools either ship whole pages (token bloat) or summarise content into prose (a fresh hallucination layer).
 
-The trust pitch splits four ways:
+docent does neither. It reads vendor-published artifacts (`llms.txt`, `sitemap.xml`) and serves small, addressable slices: source overviews, page search with a `coverage` signal, heading outlines, single-section chunks. The assistant picks every URL it touches; docent fetches it live, scans it for injection, and returns it with a provenance envelope.
 
-- **Provenance.** Every cited fact carries the URL it came from. Not "I learned this from training" — a live URL the assistant fetched in this session.
-- **Control-flow.** The assistant chose every URL it touched. No silent server-side fan-out, no "let me grab five candidate pages and rank them for you" magic. What's in the transcript is what was fetched.
-- **Freshness.** Every response carries a `fetched_at` timestamp. Pages with vendor-declared `last_modified` surface it. Stale citations announce themselves instead of hiding.
-- **Corpus integrity.** The registry is `tier: "official"` — vendor-published artifacts only. No crawled mirrors, no community-maintained dumps, no scraped HTML. If the source is wrong, docent says so plainly; it doesn't paper over.
+What docent gives you, four axes:
 
-This is a different shape from "better docs search." Wide-coverage retrieval tools answer "find me docs about X." docent is built for the workflows where you need to *defend* every claim: AI-generated marketing copy, generated code in production, audits of comparison pages, "did we ship what we documented?" loops.
+- **Provenance.** Every result carries the URL it came from. The model can choose to cite or not — that part stays model-dependent — but the URL is real, vendor-controlled, and was fetched this session.
+- **Control-flow.** The assistant chose every URL it touched. No silent server-side fan-out, no heuristic recovery. What's in the transcript is what got fetched. Opt-in fan-out exists (`with_excerpts: true`) but is bounded, declared, and tagged in the response.
+- **Freshness.** Every response carries `fetched_at`. Pages with vendor-declared `last_modified` surface it. Stale citations announce themselves instead of hiding.
+- **Corpus integrity.** The registry is `tier: "official"` — vendor-published artifacts only. No crawled mirrors, no community dumps. The `coverage` field (`strong` / `weak` / `none`) tells the model when search probably didn't find the topic, so it can refuse rather than stretch a low-score guess.
 
-If the answer isn't in a vendor-published artifact, docent says so. The `coverage` field on every search response — `strong` / `weak` / `none` — is the no-hallucination guarantee. Empty coverage isn't a defect; it's the right answer when the docs don't cover a topic.
+## What docent doesn't guarantee
+
+- **It doesn't validate the model's reasoning over fetched content.** A model can fetch the right URL and still misread what's on the page. docent has no defense against that and no retrieval tool does.
+- **Citation discipline is model-dependent.** docent wraps responses in `<docent:doc source="URL">` and asks the model to cite with `<docent:cite>`. Whether the model honours that contract is up to the model. Treat the citation tags as a soft layer, not a guarantee.
+- **It doesn't audit the vendor.** If `docs.vendor.com` gets compromised at the source, docent serves compromised content (the injection scan catches forged docent wrappers and model-format token leaks; it doesn't catch a vendor publishing wrong information).
+- **The trust model assumes you trust the local docent process.** Run an unmodified release; the metadata fields (`tier`, `fetched_at`, `coverage`) are server-asserted, not cryptographically attested.
+
+This is a narrower claim than "claim provenance" or "audit-grade citations" — but it's defensible. docent shrinks the surface area where a hallucination can hide; it does not eliminate it.
 
 ## Non-goals
 

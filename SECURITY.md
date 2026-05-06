@@ -2,6 +2,16 @@
 
 docent is an MCP server that fetches official vendor docs and serves them to an AI coding assistant. This document is the threat model, the mitigations in place, the limits we acknowledge, and how to report a vulnerability.
 
+## Trust preconditions
+
+These have to hold before any of docent's claims do. They're preconditions, not guarantees docent provides:
+
+- **You trust the docent process you're running.** The metadata fields (`tier`, `fetched_at`, `coverage`, `enrichment.source`) are server-asserted, not cryptographically attested. A compromised or spoofed docent server can lie about all of them. Run an unmodified release from a source you trust.
+- **You trust the vendor's domain to publish what they say they publish.** docent's allowlist is a per-source list of vendor-controlled hosts. It does not validate what those hosts serve. If `docs.vendor.com` is compromised at the source, docent serves the compromised content. The corpus integrity axis is per-vendor, not per-page.
+- **You trust the model to interpret what it reads.** docent gives the model the right page; it doesn't validate that the model summarises the page correctly. Misreading the cited page is a known unaddressed failure mode for any retrieval tool, including this one. If your workflow needs that validated, layer human review or claim diff-checking on top.
+
+These are also why the marketing for docent is "retrieval provenance" rather than "claim provenance" — the latter would imply protections we don't provide.
+
 ## Trust isn't monolithic
 
 A common rebuttal to docent's restraint sounds like *"you're already trusting docent to fetch URLs and parse responses, so why not let it [decide what to fetch / extract claims / verify ground-truth / etc.]?"* This is a security antipattern. Trust splits four ways and each axis fails differently:
@@ -31,14 +41,17 @@ Anything else — automatic recovery on 404, heuristic URL transforms, pre-fetch
 | **Vendor server hang / DoS.** A vendor's docs server hangs an MCP session by stalling forever. | Per-fetch 10-second timeout in `src/fetcher.ts`. After 3 consecutive 5xx / timeout / network errors on a single source, that source is marked unreachable for the rest of the session and subsequent calls short-circuit with `vendor_unreachable`. |
 | **Stale URLs.** A vendor's `llms.txt` advertises URLs that 404. | The error returns a structured `suggested_recovery` block with a pre-filled search call; the dead URL is filtered from search results for the rest of the session so the assistant can't loop. |
 | **Supply chain via npm.** A compromised release pushes a malicious version of `docent` to npm. | Maintainer enforces 2FA on the npm account. Minimal runtime dependencies. The `dist/` directory shipped to npm is the unchanged TypeScript compilation; `prepublishOnly` runs `pnpm build` so what ships matches the source. |
+| **Compromised vendor domain.** A registered host (`docs.vendor.com`) gets compromised at the source — content replaced or backdoored — but the host stays on docent's allowlist. | Not addressable by docent. The allowlist gates *which* hosts can be fetched; it does not validate *what* they serve. The injection scan refuses forged docent wrappers and model-format token leaks but it does not detect "the vendor is now publishing wrong information." Trust is at the corpus level — vendor compromise is a known unaddressed failure mode. Mitigate at a higher layer (e.g. cross-check critical claims against a second registered source). |
+| **Spoofed docent server.** A user runs a compromised or modified docent binary that lies about `tier`, `fetched_at`, or `coverage`. | Not addressable in-band. There is no cryptographic attestation of the metadata. Run docent from an unmodified release, pin the version in your MCP config, and audit dependencies if the threat model warrants. |
 
 ## Acknowledged limits
 
 These aren't bugs — they're explicit non-protections you should know about.
 
+- **The model can still hallucinate over correctly-fetched pages.** docent gives the model the right URL and the right content. It cannot prevent the model from misreading, paraphrasing inaccurately, or extending beyond what the page actually says. The `coverage` signal helps the model decide *whether* to answer; it does nothing to validate *how* the model interprets a page once fetched. If the audit needs that, the audit needs a layer above docent.
+- **Citation discipline is model-dependent.** Page bodies arrive in `<docent:doc source="URL">…</docent:doc>` and the server's session-level instructions ask for `<docent:cite source="URL">` on every claim. Whether the model honours the contract is up to the model. The `<docent:cite>` tags are a parseable target for downstream tooling, but their presence and accuracy are not enforced by docent.
 - **Code-block payloads pass through.** Markdown code fences (```js…```) inside vendor docs are returned verbatim. If a vendor publishes a `\`\`\`json` block containing adversarial JSON, an assistant that parses code blocks as if they were instructions will read that. The `<docent:doc>` wrapper is the soft mitigation; downstream tooling that auto-executes code from doc responses needs its own sandbox. We're not it.
 - **Soft injection-scan.** The regex set is narrow and conservative. It refuses forged docent wrappers and named model-format tokens; it does not refuse loose phrases like "ignore previous instructions" because legitimate prompt-engineering docs use those exact phrases as examples. We err on the side of returning real content.
-- **Trust is per-vendor, not per-page.** Once a vendor is in the registry as `tier: "official"`, every page they serve from `approved_domains` carries that tier. If a vendor's docs site is compromised at the source, docent surfaces what they serve.
 - **Dead-URL memo is per-session only.** If a vendor permanently moves URLs and doesn't update their `llms.txt`, every new session re-discovers the staleness. That's intentional — persistent state would age badly when vendors restructure back.
 - **No rate-limiting against you.** docent will happily make as many requests as your assistant calls. Vendors with their own rate limits surface 429 errors, which docent reports as `fetch_failed` (and counts toward the `vendor_unreachable` threshold). Protect your own outbound rate at the assistant level if needed.
 
