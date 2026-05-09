@@ -7,7 +7,7 @@
  * Mirrors the page-pipeline shape so trust gates and caching behaviour
  * stay symmetrical between index-level and page-level reads.
  */
-import type { Registry } from "./registry.js";
+import { findSubstrate, type Registry } from "./registry.js";
 import { fetchText as defaultFetchText, type Fetcher } from "./fetcher.js";
 import { parseLlmsTxt, type ParsedIndex } from "./parser.js";
 import { ToolError } from "./tool-error.js";
@@ -46,13 +46,14 @@ export async function loadIndex({
   fetcher = defaultFetchText,
 }: LoadIndexInput): Promise<LoadedIndex> {
   const { entry } = resolveSource(slug, registry, inScope);
-  const llmsTxtUrl = entry.llms_txt_url;
-  if (!llmsTxtUrl) {
+  const llmsTxtSubstrate = findSubstrate(entry, "llms-txt");
+  if (!llmsTxtSubstrate) {
     throw new ToolError(
       "no_llms_txt_url",
-      `Source "${slug}" has no llms_txt_url registered. Use search_site_pages instead, or call list_docs to see which sources support llms.txt.`,
+      `Source "${slug}" has no llms-txt substrate. Call list_docs to see which sources support llms.txt.`,
     );
   }
+  const llmsTxtUrl = llmsTxtSubstrate.url;
 
   const cached = cache.get(slug);
   if (cached) {

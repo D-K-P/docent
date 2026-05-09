@@ -33,7 +33,7 @@ const VERSION = "0.1.0";
 
 const SERVER_INSTRUCTIONS = `Six tools for fetching live, official docs for the libraries, APIs, and platforms a developer is building with.
 
-1. list_docs() — what's in scope. Each entry carries tier (official|community) and source_type (llms-txt|sitemap) so you can weight trust.
+1. list_docs() — what's in scope. Each entry carries tier (official|community) and substrates (llms-txt|sitemap|types) so you can weight trust.
 2. get_doc_index(source) — overview of an llms.txt source: title, summary, total pages, categories, fetched_at.
 3. search_pages(source, { query?, category?, with_excerpts? }) — find pages in any source (llms.txt or sitemap). Returns ranked candidates plus a coverage signal (strong | weak | none) so you can refuse to confabulate when the docs probably don't cover the topic. Cap auto-narrows to 5 when the top result clearly dominates, otherwise 15.
 4. get_page_outline(source, url) — title, description, frontmatter, heading tree. No body. Each entry has tokens_est and code_blocks_est.
@@ -207,7 +207,7 @@ async function main() {
     {
       title: "List available doc sources",
       description:
-        "Returns every doc source in scope. Each entry: slug, name, description, homepage, tier (official|community), source_type (llms-txt|sitemap). Call first; pick a slug to feed into the other tools.",
+        "Returns every doc source in scope. Each entry: slug, name, description, homepage, tier (official|community), substrates (llms-txt|sitemap|types). Call first; pick a slug to feed into the other tools.",
     },
     adapt("list_docs", telemetry, async () => ({ docs: listDocs(registry, inScope) })),
   );
@@ -217,7 +217,7 @@ async function main() {
     {
       title: "Get doc source overview",
       description:
-        "Returns one source's title, summary, total page count, category counts, tier, source_type, and fetched_at. Read this before calling search_pages with `category`.",
+        "Returns one source's title, summary, total page count, category counts, tier, via, and fetched_at. Read this before calling search_pages with `category`.",
       inputSchema: { source: z.string().describe("Slug from list_docs.") },
     },
     adapt("get_doc_index", telemetry, ({ source }: { source: string }) =>
@@ -230,7 +230,7 @@ async function main() {
     {
       title: "Search pages in a doc source",
       description:
-        "Find pages in any registered source. Dispatches on the source's source_type (llms-txt or sitemap). Pass `query` (keywords) and/or `category` (llms.txt only). Returns ranked candidates plus a `coverage` field — strong/weak/none — so you can refuse to confabulate when the docs probably don't cover the topic. Queries split on whitespace, code-shaped separators (`.` `_` `-` `/`), and camelCase. Cap auto-narrows to 5 when the top result clearly dominates, otherwise 15. Dead URLs from this session are filtered.\n\n" +
+        "Find pages in any registered source. Iterates each source's substrates (llms-txt, sitemap, types) and merges results. Each PageHit carries a `via` tag naming its substrate. Pass `query` (keywords) and/or `category` (llms.txt only). Returns ranked candidates plus a `coverage` field — strong/weak/none — so you can refuse to confabulate when the docs probably don't cover the topic. Queries split on whitespace, code-shaped separators (`.` `_` `-` `/`), and camelCase. Cap auto-narrows to 5 when the top result clearly dominates, otherwise 15. Dead URLs from this session are filtered.\n\n" +
         "Optional `with_excerpts: true` is an Explicit Batch Fetch: it adds a one-line `enrichment.excerpt` to each result by fetching up to 5 page outlines in parallel. Adds ~1 round-trip of latency (typically 200-500ms). Default false. Use when single-call quote retrieval is worth the wait. Each enriched result is tagged `enrichment.source: \"fetch\"` (or `\"cache\"` if it was already in the page cache for free).",
       inputSchema: {
         source: z.string().describe("Slug from list_docs."),
@@ -289,7 +289,7 @@ async function main() {
     {
       title: "Get page outline",
       description:
-        "Fetches one page; returns title, description, frontmatter metadata, and heading tree. NO body. Each entry has `tokens_est` and `code_blocks_est` so you can pick the right section before fetching it. Response also carries `tier`, `source_type`, `fetched_at`.",
+        "Fetches one page; returns title, description, frontmatter metadata, and heading tree. NO body. Each entry has `tokens_est` and `code_blocks_est` so you can pick the right section before fetching it. Response also carries `tier`, `fetched_at`.",
       inputSchema: {
         source: z.string().describe("Slug from list_docs."),
         url: z.string().url().describe("Full URL of the docs page."),
@@ -313,7 +313,7 @@ async function main() {
     {
       title: "Get one section of a page",
       description:
-        "Returns ONE section's prose (wrapped in <docent:doc>) plus parent / prev_sibling / next_sibling / children refs and a structured `code_blocks` array. Long sections split into 1-indexed parts; pass `part` to advance. Response also carries `tier`, `source_type`, `fetched_at`.",
+        "Returns ONE section's prose (wrapped in <docent:doc>) plus parent / prev_sibling / next_sibling / children refs and a structured `code_blocks` array. Long sections split into 1-indexed parts; pass `part` to advance. Response also carries `tier`, `fetched_at`.",
       inputSchema: {
         source: z.string().describe("Slug from list_docs."),
         url: z.string().url().describe("Full URL of the docs page."),

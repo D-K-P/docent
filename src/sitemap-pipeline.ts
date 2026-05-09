@@ -8,7 +8,7 @@
  * <urlset> children, but a <sitemapindex> pointing at another
  * <sitemapindex> is intentionally ignored to bound the fetch fan-out.
  */
-import type { Registry, ApprovedDomain } from "./registry.js";
+import { findSubstrate, type Registry, type ApprovedDomain } from "./registry.js";
 import { checkDomain } from "./domain-check.js";
 import { fetchText as defaultFetchText, type Fetcher } from "./fetcher.js";
 import { parseSitemap, type SitemapUrlEntry } from "./sitemap-parser.js";
@@ -80,13 +80,14 @@ export async function loadSitemap({
   fetcher = defaultFetchText,
 }: LoadSitemapInput): Promise<LoadedSitemap> {
   const { entry } = resolveSource(slug, registry, inScope);
-  const sitemapUrl = entry.sitemap_url;
-  if (!sitemapUrl) {
+  const sitemapSubstrate = findSubstrate(entry, "sitemap");
+  if (!sitemapSubstrate) {
     throw new ToolError(
       "no_sitemap_url",
-      `Source "${slug}" has no sitemap_url registered. Use search_doc_pages instead, or call list_docs to see which sources support sitemap.`,
+      `Source "${slug}" has no sitemap substrate. Call list_docs to see which sources support sitemap.`,
     );
   }
+  const sitemapUrl = sitemapSubstrate.url;
 
   const cached = cache.get(slug);
   if (cached) return cached;

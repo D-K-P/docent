@@ -35,7 +35,6 @@ export type GetPageFullResult = {
   source: string;
   url: string;
   tier: "official" | "community";
-  source_type: "llms-txt" | "sitemap";
   fetched_at: string;
   text: string;
   tokens: number;
@@ -86,7 +85,6 @@ export async function getPageFull(
     source: entry.name,
     url: loaded.url,
     tier: entry.tier,
-    source_type: entry.source_type,
     fetched_at: loaded.fetchedAt.toISOString(),
     text,
     tokens,

@@ -33,7 +33,6 @@ export type GetPageSectionResult = {
   source: string;
   url: string;
   tier: "official" | "community";
-  source_type: "llms-txt" | "sitemap";
   fetched_at: string;
   /** Vendor-declared "page last updated" timestamp from frontmatter,
    *  when present. Same source as on get_page_outline. */
@@ -91,7 +90,6 @@ export async function getPageSection(
     source: entry.name,
     url: loaded.url,
     tier: entry.tier,
-    source_type: entry.source_type,
     fetched_at: loaded.fetchedAt.toISOString(),
     heading_path: section.heading_path,
     text: wrapped,

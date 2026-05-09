@@ -1,17 +1,18 @@
 /**
- * Tool: finds pages within one doc source. Dispatches on the source's
- * `source_type` (llms-txt or sitemap) and returns a unified shape so the
- * caller never has to branch on the substrate.
+ * Tool: finds pages within one doc source. Iterates each source's
+ * substrates (llms-txt, sitemap, types) and returns a unified shape so
+ * the caller never has to branch on which substrate produced a hit.
  *
  * Return shape carries `url` (always full) plus substrate-specific
  * extras: `description` and `section` for llms.txt, `last_modified` for
- * sitemap. The assistant pattern-matches what's there.
+ * sitemap, plus a `via` tag on every hit naming its substrate. The
+ * assistant pattern-matches what's there.
  *
  * Every response carries a `coverage` signal — strong / weak / none —
  * so the assistant can refuse to confabulate when the docs probably
  * don't cover the topic, instead of stretching a low-score result.
  */
-import type { Registry } from "../registry.js";
+import { findSubstrate, type Registry, type SubstrateKind } from "../registry.js";
 import type { IndexEntry } from "../parser.js";
 import type { SitemapUrlEntry } from "../sitemap-parser.js";
 import {
@@ -98,6 +99,9 @@ export type PageHit = {
    * assistant can reason about either form without parsing. */
   path: string;
   title: string;
+  /** Substrate this hit came from. The assistant can use this to weight
+   *  results across substrates when multiple are present on a source. */
+  via?: SubstrateKind;
   /** llms.txt sources only — vendor-supplied description if present. */
   description?: string;
   /** llms.txt sources only — top-level section / category. */
@@ -114,11 +118,15 @@ export type PageHit = {
 
 export type Coverage = "strong" | "weak" | "none";
 
+/** Per-substrate coverage signal. Reports how each substrate of the
+ *  source contributed to this query. Sources with one substrate carry
+ *  one entry; multi-substrate sources carry one entry per substrate. */
+export type SubstrateCoverage = Record<string, Coverage>;
+
 export type SearchPagesResult = {
   source: string;
   source_url: string;
   tier: "official" | "community";
-  source_type: "llms-txt" | "sitemap";
   fetched_at: string;
   /** Sitemap sources only — the host the paths are relative to. */
   base_url?: string;
@@ -127,6 +135,7 @@ export type SearchPagesResult = {
   pages: PageHit[];
   coverage: Coverage;
   coverage_reason: string;
+  substrate_coverage?: SubstrateCoverage;
   next_step: string;
   truncated?: true;
 };
@@ -405,11 +414,11 @@ async function searchLlmsTxt(
   const pages = await enrichPages(rawPages, input);
 
   const cov = classifyCoverage(pages.length, topScore, queryTokenCount);
+  for (const p of pages) p.via = "llms-txt";
   const result: SearchPagesResult = {
     source: entry.name,
     source_url: loaded.source,
     tier: entry.tier,
-    source_type: entry.source_type,
     fetched_at: loaded.fetchedAt.toISOString(),
     total_pages: loaded.parsed.entries.length,
     filter: {
@@ -469,12 +478,12 @@ async function searchSitemap(
   const pages = await enrichPages(rawPages, input);
 
   const cov = classifyCoverage(pages.length, bestScore, tokens.length);
+  for (const p of pages) p.via = "sitemap";
 
   const result: SearchPagesResult = {
     source: entry.name,
     source_url: loaded.source_url,
     tier: entry.tier,
-    source_type: entry.source_type,
     fetched_at: loaded.fetchedAt.toISOString(),
     base_url: loaded.base_url,
     total_pages: loaded.urls.length,
@@ -502,7 +511,7 @@ export async function searchPages(input: SearchPagesInput): Promise<SearchPagesR
   // substrate to dispatch to.
   const { entry } = resolveSource(input.slug, input.registry, input.inScope);
 
-  if (entry.source_type === "llms-txt") {
+  if (findSubstrate(entry, "llms-txt")) {
     const loaded = await loadIndex({
       slug: input.slug,
       registry: input.registry,

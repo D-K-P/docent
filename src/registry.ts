@@ -1,12 +1,12 @@
 /**
  * Loads and structurally validates `registry.json`.
  *
- * Each entry must declare name, description, approved_domains, source_type,
- * tier, homepage, AND at least one of {llms_txt_url, sitemap_url}. Both
- * ingestion URLs are accepted simultaneously when a vendor publishes both.
- * Slugs are lowercase-letters-digits-hyphens only. Anything malformed
- * throws `RegistryError` at startup so a bad registry can't be silently
- * shipped.
+ * Each entry declares: name, description, approved_domains, substrates,
+ * tier, homepage. The `substrates` array is the per-slug substrate list
+ * (multi-substrate per source) — `llms-txt`, `sitemap`, `types`, and
+ * future kinds. At least one substrate is required. Slugs are lowercase
+ * letters / digits / hyphens. Anything malformed throws `RegistryError`
+ * at startup so a bad registry can't be silently shipped.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -21,13 +21,25 @@ import { dirname, resolve } from "node:path";
  */
 export type ApprovedDomain = string | { host: string; path_prefix: string };
 
+/**
+ * A substrate is one shape of vendor-published evidence. Multiple
+ * substrates per slug are supported and merged at search time. Each
+ * substrate kind has its own host allowlist baked into the substrate
+ * impl (e.g. `types` always fetches from npm + unpkg) — that's
+ * additive to `approved_domains` on the registry entry.
+ */
+export type Substrate =
+  | { kind: "llms-txt"; url: string }
+  | { kind: "sitemap"; url: string }
+  | { kind: "types"; npm: string };
+
+export type SubstrateKind = Substrate["kind"];
+
 export type RegistryEntry = {
   name: string;
   description: string;
-  llms_txt_url?: string;
-  sitemap_url?: string;
   approved_domains: ApprovedDomain[];
-  source_type: "llms-txt" | "sitemap";
+  substrates: Substrate[];
   tier: "official" | "community";
   homepage: string;
   path_include?: string[];
@@ -55,16 +67,21 @@ function requireString(slug: string, e: Record<string, unknown>, key: string): s
   return v;
 }
 
-function optionalHttps(slug: string, e: Record<string, unknown>, key: string): string | undefined {
-  const v = e[key];
-  if (v === undefined) return undefined;
-  if (typeof v !== "string") {
-    throw new RegistryError(`Entry "${slug}".${key} must be a string.`);
+function requireHttps(slug: string, where: string, raw: unknown): string {
+  if (typeof raw !== "string" || !/^https:\/\//.test(raw)) {
+    throw new RegistryError(`Entry "${slug}" ${where}: expected an https URL.`);
   }
-  if (!/^https:\/\//.test(v)) {
-    throw new RegistryError(`Entry "${slug}".${key} must be an https URL.`);
+  return raw;
+}
+
+function requireNpmName(slug: string, where: string, raw: unknown): string {
+  if (typeof raw !== "string" || raw.length === 0) {
+    throw new RegistryError(`Entry "${slug}" ${where}: expected a non-empty npm package name.`);
   }
-  return v;
+  if (!/^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/i.test(raw)) {
+    throw new RegistryError(`Entry "${slug}" ${where}: invalid npm package name "${raw}".`);
+  }
+  return raw;
 }
 
 function optionalStringArray(
@@ -86,6 +103,25 @@ function optionalStringArray(
   return v as string[];
 }
 
+function validateSubstrate(slug: string, idx: number, raw: unknown): Substrate {
+  if (!isObject(raw)) {
+    throw new RegistryError(`Entry "${slug}".substrates[${idx}] must be an object.`);
+  }
+  const kind = raw.kind;
+  if (kind === "llms-txt") {
+    return { kind, url: requireHttps(slug, `substrates[${idx}].url`, raw.url) };
+  }
+  if (kind === "sitemap") {
+    return { kind, url: requireHttps(slug, `substrates[${idx}].url`, raw.url) };
+  }
+  if (kind === "types") {
+    return { kind, npm: requireNpmName(slug, `substrates[${idx}].npm`, raw.npm) };
+  }
+  throw new RegistryError(
+    `Entry "${slug}".substrates[${idx}].kind must be one of "llms-txt", "sitemap", "types".`,
+  );
+}
+
 function validateEntry(slug: string, raw: unknown): RegistryEntry {
   if (!isObject(raw)) {
     throw new RegistryError(`Entry "${slug}" must be an object.`);
@@ -101,12 +137,22 @@ function validateEntry(slug: string, raw: unknown): RegistryEntry {
     return v;
   })();
 
-  const llms_txt_url = optionalHttps(slug, raw, "llms_txt_url");
-  const sitemap_url = optionalHttps(slug, raw, "sitemap_url");
-  if (!llms_txt_url && !sitemap_url) {
+  const substrates_raw = raw.substrates;
+  if (!Array.isArray(substrates_raw) || substrates_raw.length === 0) {
     throw new RegistryError(
-      `Entry "${slug}" needs at least one of llms_txt_url or sitemap_url.`,
+      `Entry "${slug}".substrates must be a non-empty array of substrate objects.`,
     );
+  }
+  const substrates = substrates_raw.map((s, i) => validateSubstrate(slug, i, s));
+
+  const seenKinds = new Set<SubstrateKind>();
+  for (const s of substrates) {
+    if (seenKinds.has(s.kind)) {
+      throw new RegistryError(
+        `Entry "${slug}" declares "${s.kind}" substrate more than once.`,
+      );
+    }
+    seenKinds.add(s.kind);
   }
 
   const approved_domains_raw = raw.approved_domains;
@@ -146,13 +192,6 @@ function validateEntry(slug: string, raw: unknown): RegistryEntry {
     },
   );
 
-  const source_type = raw.source_type;
-  if (source_type !== "llms-txt" && source_type !== "sitemap") {
-    throw new RegistryError(
-      `Entry "${slug}".source_type must be "llms-txt" or "sitemap".`,
-    );
-  }
-
   const tier = raw.tier;
   if (tier !== "official" && tier !== "community") {
     throw new RegistryError(`Entry "${slug}".tier must be "official" or "community".`);
@@ -162,12 +201,10 @@ function validateEntry(slug: string, raw: unknown): RegistryEntry {
     name,
     description,
     approved_domains,
-    source_type,
+    substrates,
     tier,
     homepage,
   };
-  if (llms_txt_url) entry.llms_txt_url = llms_txt_url;
-  if (sitemap_url) entry.sitemap_url = sitemap_url;
   const path_include = optionalStringArray(slug, raw, "path_include");
   if (path_include) entry.path_include = path_include;
   const path_exclude = optionalStringArray(slug, raw, "path_exclude");
@@ -208,4 +245,16 @@ export function loadRegistry(path: string = defaultRegistryPath()): Registry {
     );
   }
   return validateRegistry(parsed);
+}
+
+/**
+ * Convenience: find a substrate of a given kind on an entry, or undefined.
+ */
+export function findSubstrate<K extends SubstrateKind>(
+  entry: RegistryEntry,
+  kind: K,
+): Extract<Substrate, { kind: K }> | undefined {
+  return entry.substrates.find(
+    (s): s is Extract<Substrate, { kind: K }> => s.kind === kind,
+  );
 }

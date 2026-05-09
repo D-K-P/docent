@@ -21,7 +21,7 @@ export type GetDocIndexResult = {
   source: string;
   source_url: string;
   tier: "official" | "community";
-  source_type: "llms-txt" | "sitemap";
+  via: "llms-txt";
   fetched_at: string;
   title: string;
   summary: string;
@@ -62,7 +62,7 @@ export async function getDocIndex(
     source: entry.name,
     source_url: loaded.source,
     tier: entry.tier,
-    source_type: entry.source_type,
+    via: "llms-txt",
     fetched_at: loaded.fetchedAt.toISOString(),
     title: loaded.parsed.title,
     summary: loaded.parsed.summary,

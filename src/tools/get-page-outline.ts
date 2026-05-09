@@ -29,7 +29,6 @@ export type GetPageOutlineResult = {
   source: string;
   url: string;
   tier: "official" | "community";
-  source_type: "llms-txt" | "sitemap";
   fetched_at: string;
   /** Vendor-declared "page last updated" timestamp from frontmatter,
    *  when present (lastmod / updated / lastUpdated etc.). Surfaced for
@@ -76,7 +75,6 @@ export async function getPageOutline(
     source: entry.name,
     url: loaded.url,
     tier: entry.tier,
-    source_type: entry.source_type,
     fetched_at: loaded.fetchedAt.toISOString(),
     title: deriveTitle(loaded.parsed),
     description: deriveDescription(loaded.parsed),

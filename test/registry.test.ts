@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { validateRegistry, RegistryError } from "../src/registry.ts";
+import {
+  validateRegistry,
+  RegistryError,
+  findSubstrate,
+} from "../src/registry.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -28,19 +32,18 @@ describe("validateRegistry", () => {
   it("rejects entries with missing fields", () => {
     assert.throws(
       () => validateRegistry({ anthropic: { name: "x" } }),
-      /must be a non-empty string|must be an http/,
+      /must be a non-empty string|must be an http|substrates/,
     );
   });
 
-  it("accepts an entry with sitemap_url instead of llms_txt_url", () => {
+  it("accepts an entry with a sitemap substrate", () => {
     assert.doesNotThrow(() =>
       validateRegistry({
         "ai-sdk": {
           name: "Vercel AI SDK",
           description: "TS toolkit for AI apps.",
-          sitemap_url: "https://ai-sdk.dev/sitemap.xml",
           approved_domains: ["ai-sdk.dev"],
-          source_type: "sitemap",
+          substrates: [{ kind: "sitemap", url: "https://ai-sdk.dev/sitemap.xml" }],
           tier: "official",
           homepage: "https://ai-sdk.dev",
         },
@@ -48,21 +51,41 @@ describe("validateRegistry", () => {
     );
   });
 
-  it("accepts entries with both llms_txt_url and sitemap_url", () => {
+  it("accepts entries with both llms-txt and sitemap substrates", () => {
     assert.doesNotThrow(() =>
       validateRegistry({
         n8n: {
           name: "n8n",
           description: "Workflow automation.",
-          llms_txt_url: "https://docs.n8n.io/llms.txt",
-          sitemap_url: "https://docs.n8n.io/sitemap.xml",
           approved_domains: ["docs.n8n.io"],
-          source_type: "llms-txt",
+          substrates: [
+            { kind: "llms-txt", url: "https://docs.n8n.io/llms.txt" },
+            { kind: "sitemap", url: "https://docs.n8n.io/sitemap.xml" },
+          ],
           tier: "official",
           homepage: "https://docs.n8n.io",
         },
       }),
     );
+  });
+
+  it("accepts a types substrate alongside docs", () => {
+    const reg = validateRegistry({
+      "trigger-dev": {
+        name: "Trigger.dev",
+        description: "Background jobs.",
+        approved_domains: ["trigger.dev"],
+        substrates: [
+          { kind: "llms-txt", url: "https://trigger.dev/docs/llms.txt" },
+          { kind: "types", npm: "@trigger.dev/sdk" },
+        ],
+        tier: "official",
+        homepage: "https://trigger.dev/docs",
+      },
+    });
+    const types = findSubstrate(reg["trigger-dev"]!, "types");
+    assert.ok(types);
+    assert.equal(types!.npm, "@trigger.dev/sdk");
   });
 
   it("accepts optional path_include and path_exclude arrays", () => {
@@ -71,9 +94,8 @@ describe("validateRegistry", () => {
         vercel: {
           name: "Vercel",
           description: "Deployment platform.",
-          sitemap_url: "https://vercel.com/sitemap.xml",
           approved_domains: ["vercel.com"],
-          source_type: "sitemap",
+          substrates: [{ kind: "sitemap", url: "https://vercel.com/sitemap.xml" }],
           tier: "official",
           homepage: "https://vercel.com",
           path_include: ["/docs/", "/guides/"],
@@ -83,7 +105,7 @@ describe("validateRegistry", () => {
     );
   });
 
-  it("rejects an entry with neither llms_txt_url nor sitemap_url", () => {
+  it("rejects an entry with no substrates", () => {
     assert.throws(
       () =>
         validateRegistry({
@@ -91,25 +113,61 @@ describe("validateRegistry", () => {
             name: "Ghost",
             description: "No source.",
             approved_domains: ["ghost.example"],
-            source_type: "llms-txt",
+            substrates: [],
             tier: "official",
             homepage: "https://ghost.example",
           },
         }),
-      /at least one of llms_txt_url or sitemap_url/,
+      /substrates must be a non-empty array/,
     );
   });
 
-  it("rejects sitemap_url that is not https", () => {
+  it("rejects duplicate substrate kinds on one entry", () => {
+    assert.throws(
+      () =>
+        validateRegistry({
+          dup: {
+            name: "Dup",
+            description: "x",
+            approved_domains: ["dup.example"],
+            substrates: [
+              { kind: "llms-txt", url: "https://dup.example/llms.txt" },
+              { kind: "llms-txt", url: "https://dup.example/other.txt" },
+            ],
+            tier: "official",
+            homepage: "https://dup.example",
+          },
+        }),
+      /declares "llms-txt" substrate more than once/,
+    );
+  });
+
+  it("rejects substrates of unknown kind", () => {
+    assert.throws(
+      () =>
+        validateRegistry({
+          x: {
+            name: "x",
+            description: "d",
+            approved_domains: ["x.example"],
+            substrates: [{ kind: "videostream", url: "https://x.example" }],
+            tier: "official",
+            homepage: "https://x.example",
+          },
+        }),
+      /substrates\[0\]\.kind must be one of/,
+    );
+  });
+
+  it("rejects sitemap substrate with non-https url", () => {
     assert.throws(
       () =>
         validateRegistry({
           bad: {
             name: "Bad",
             description: "Insecure.",
-            sitemap_url: "http://bad.example/sitemap.xml",
             approved_domains: ["bad.example"],
-            source_type: "sitemap",
+            substrates: [{ kind: "sitemap", url: "http://bad.example/sitemap.xml" }],
             tier: "official",
             homepage: "https://bad.example",
           },
@@ -118,21 +176,20 @@ describe("validateRegistry", () => {
     );
   });
 
-  it("rejects non-https llms_txt_url", () => {
+  it("rejects a types substrate with an invalid npm name", () => {
     assert.throws(
       () =>
         validateRegistry({
           x: {
             name: "x",
             description: "d",
-            llms_txt_url: "http://insecure.example/llms.txt",
             approved_domains: ["x.example"],
-            source_type: "llms-txt",
+            substrates: [{ kind: "types", npm: "bad name with spaces" }],
             tier: "official",
             homepage: "https://x.example",
           },
         }),
-      /https URL/,
+      /invalid npm package name/,
     );
   });
 
@@ -143,9 +200,8 @@ describe("validateRegistry", () => {
           x: {
             name: "x",
             description: "d",
-            llms_txt_url: "https://x.example/llms.txt",
             approved_domains: [],
-            source_type: "llms-txt",
+            substrates: [{ kind: "llms-txt", url: "https://x.example/llms.txt" }],
             tier: "official",
             homepage: "https://x.example",
           },
@@ -161,9 +217,8 @@ describe("validateRegistry", () => {
           "Has Spaces": {
             name: "x",
             description: "d",
-            llms_txt_url: "https://x.example/llms.txt",
             approved_domains: ["x.example"],
-            source_type: "llms-txt",
+            substrates: [{ kind: "llms-txt", url: "https://x.example/llms.txt" }],
             tier: "official",
             homepage: "https://x.example",
           },
@@ -177,12 +232,11 @@ describe("validateRegistry", () => {
       x: {
         name: "x",
         description: "d",
-        llms_txt_url: "https://x.example/llms.txt",
         approved_domains: [
           "x.example",
           { host: "github.com", path_prefix: "/x-org/" },
         ],
-        source_type: "llms-txt",
+        substrates: [{ kind: "llms-txt", url: "https://x.example/llms.txt" }],
         tier: "official",
         homepage: "https://x.example",
       },
@@ -199,9 +253,8 @@ describe("validateRegistry", () => {
           x: {
             name: "x",
             description: "d",
-            llms_txt_url: "https://x.example/llms.txt",
             approved_domains: [{ host: "github.com", path_prefix: "x-org/" }],
-            source_type: "llms-txt",
+            substrates: [{ kind: "llms-txt", url: "https://x.example/llms.txt" }],
             tier: "official",
             homepage: "https://x.example",
           },
@@ -217,9 +270,8 @@ describe("validateRegistry", () => {
           x: {
             name: "x",
             description: "d",
-            llms_txt_url: "https://x.example/llms.txt",
             approved_domains: [{ path_prefix: "/x-org/" }],
-            source_type: "llms-txt",
+            substrates: [{ kind: "llms-txt", url: "https://x.example/llms.txt" }],
             tier: "official",
             homepage: "https://x.example",
           },
@@ -235,9 +287,8 @@ describe("validateRegistry", () => {
           x: {
             name: "x",
             description: "d",
-            llms_txt_url: "https://x.example/llms.txt",
             approved_domains: [42],
-            source_type: "llms-txt",
+            substrates: [{ kind: "llms-txt", url: "https://x.example/llms.txt" }],
             tier: "official",
             homepage: "https://x.example",
           },
