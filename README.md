@@ -2,8 +2,6 @@
 
 Live, official docs for AI coding assistants. An MCP server that fetches `llms.txt` and `sitemap.xml` from a strict allowlist of vendor docs, returns small addressable slices (overviews, search hits, heading outlines, single sections), and tags every response with the live URL plus a fetch timestamp.
 
-> Status: WIP. Breaking changes expected before 1.0.
-
 ## Install
 
 Claude Code (`~/.claude/mcp.json`):
@@ -11,8 +9,8 @@ Claude Code (`~/.claude/mcp.json`):
 ```jsonc
 {
   "mcpServers": {
-    "docent": { "command": "npx", "args": ["-y", "docent"] }
-  }
+    "docent": { "command": "npx", "args": ["-y", "docent"] },
+  },
 }
 ```
 
@@ -33,7 +31,7 @@ Three calls per fact is the routine target. The assistant picks every URL it tou
 
 ### Round-trip example
 
-User asks: *"How do retries work in Trigger.dev?"*
+User asks: _"How do retries work in Trigger.dev?"_
 
 ```text
 1. search_pages("trigger-dev", { query: "retries" })
@@ -88,9 +86,9 @@ Three layers, hard to soft.
 
 ## Environment
 
-| Var | What it does |
-| --- | --- |
-| `DOCENT_DEBUG=1` | Logs every MCP tool call to stderr. |
+| Var                  | What it does                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `DOCENT_DEBUG=1`     | Logs every MCP tool call to stderr.                                                                                      |
 | `DOCENT_TELEMETRY=1` | Writes one JSONL line per tool call to `~/.docent/telemetry-YYYYMMDD.log`. File-only, never phones home. Off by default. |
 
 ## Development
