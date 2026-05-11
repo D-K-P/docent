@@ -17,17 +17,24 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { loadRegistry, type Registry } from "./registry.js";
+import { runAudit, formatAuditMarkdown } from "./audit.js";
 
 const CONFIG_FILE = "docent.json";
 
-export type Command = "add" | "remove" | "list" | "help";
+export type Command = "add" | "remove" | "list" | "help" | "audit";
 
 export type CliResult =
   | { ok: true; stdout: string }
   | { ok: false; code: 1 | 2; stderr: string };
 
 export function isCliCommand(arg: string | undefined): arg is Command {
-  return arg === "add" || arg === "remove" || arg === "list" || arg === "help";
+  return (
+    arg === "add" ||
+    arg === "remove" ||
+    arg === "list" ||
+    arg === "help" ||
+    arg === "audit"
+  );
 }
 
 function readConfig(path: string): { apis: string[] } {
@@ -119,6 +126,9 @@ export function execHelp(): CliResult {
       "  docent add <slug>       Add a registered slug to ./docent.json scope.",
       "  docent remove <slug>    Remove a slug from ./docent.json scope.",
       "  docent list             Show registered slugs and the current scope.",
+      "  docent audit [path]     Walk a TS/JS directory, flag imports that no",
+      "                          longer exist in the vendor's current types.",
+      "                          Defaults to the current directory.",
       "  docent help             Print this message.",
       "",
       "Env:",
@@ -127,9 +137,26 @@ export function execHelp(): CliResult {
   };
 }
 
-function dispatch(command: Command, args: string[]): CliResult {
+export async function execAudit(path: string, registry: Registry): Promise<CliResult> {
+  try {
+    const report = await runAudit(path, registry);
+    return { ok: true, stdout: formatAuditMarkdown(report) };
+  } catch (err) {
+    return {
+      ok: false,
+      code: 1,
+      stderr: `docent audit: ${(err as Error).message}`,
+    };
+  }
+}
+
+async function dispatch(command: Command, args: string[]): Promise<CliResult> {
   if (command === "help") return execHelp();
   if (command === "list") return execList(loadRegistry(), process.cwd());
+  if (command === "audit") {
+    const targetPath = args[0] ?? process.cwd();
+    return execAudit(targetPath, loadRegistry());
+  }
 
   const slug = args[0];
   if (!slug) {
@@ -146,7 +173,7 @@ function dispatch(command: Command, args: string[]): CliResult {
 export async function runCli(command: Command, args: string[]): Promise<number> {
   let result: CliResult;
   try {
-    result = dispatch(command, args);
+    result = await dispatch(command, args);
   } catch (e) {
     result = { ok: false, code: 1, stderr: `docent ${command}: ${(e as Error).message}` };
   }
