@@ -119,9 +119,10 @@ export type PageHit = {
 export type Coverage = "strong" | "weak" | "none";
 
 /** Per-substrate coverage signal. Reports how each substrate of the
- *  source contributed to this query. Sources with one substrate carry
- *  one entry; multi-substrate sources carry one entry per substrate. */
-export type SubstrateCoverage = Record<string, Coverage>;
+ *  source contributed to this query. v0.2 search_pages dispatches to
+ *  one page-shaped substrate (llms-txt or sitemap) so the map carries
+ *  one entry; types substrate hits live behind search_code_blocks. */
+export type SubstrateCoverage = Partial<Record<SubstrateKind, Coverage>>;
 
 export type SearchPagesResult = {
   source: string;
@@ -420,6 +421,7 @@ async function searchLlmsTxt(
     source_url: loaded.source,
     tier: entry.tier,
     fetched_at: loaded.fetchedAt.toISOString(),
+    substrate_coverage: { "llms-txt": cov.coverage },
     total_pages: loaded.parsed.entries.length,
     filter: {
       ...(resolvedCategory ? { category: resolvedCategory } : {}),
@@ -485,6 +487,7 @@ async function searchSitemap(
     source_url: loaded.source_url,
     tier: entry.tier,
     fetched_at: loaded.fetchedAt.toISOString(),
+    substrate_coverage: { sitemap: cov.coverage },
     base_url: loaded.base_url,
     total_pages: loaded.urls.length,
     filter: { query: input.query },
