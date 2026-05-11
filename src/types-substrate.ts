@@ -71,7 +71,14 @@ export type TypesIndex = {
   types_entry: string;
   base_url: string;
   symbols: TypeSymbol[];
+  /** Packages we saw `export ... from "..."` against but didn't dive
+   *  into (non-relative imports — cross-package re-exports). */
   re_exports_unresolved: string[];
+  /** Symbol names that were re-exported from a non-relative source
+   *  (cross-package). Used by the audit to distinguish "missing" from
+   *  "couldn't follow into another package" — the symbol may exist but
+   *  we don't know without loading the referenced package. */
+  unresolved_exported_names: Set<string>;
 };
 
 export type CachedTypes = { index: TypesIndex; fetchedAt: Date };
@@ -209,13 +216,29 @@ function parseDtsFile(code: string, fromFile: string, sourceUrl: string): Parsed
   for (const node of ast.program.body) {
     if (node.type === "ExportNamedDeclaration") {
       if (node.source) {
-        const specs = node.specifiers.flatMap((s) => {
+        const specs: string[] = [];
+        for (const s of node.specifiers) {
           if (s.type === "ExportSpecifier" && s.exported.type === "Identifier") {
-            return [s.exported.name];
+            specs.push(s.exported.name);
+          } else if (
+            s.type === "ExportNamespaceSpecifier" &&
+            s.exported.type === "Identifier"
+          ) {
+            // `export * as name from "..."` — surface the namespace name
+            // as a synthetic symbol so audits resolve it. We don't dive
+            // into the namespace's exports themselves.
+            symbols.push({
+              name: s.exported.name,
+              kind: "namespace",
+              signature: `namespace ${s.exported.name} from "${node.source.value}"`,
+              from_file: fromFile,
+              source_url: sourceUrl,
+            });
           }
-          return [];
-        });
-        reexports.push({ source: node.source.value, specifiers: specs });
+        }
+        if (specs.length > 0) {
+          reexports.push({ source: node.source.value, specifiers: specs });
+        }
         continue;
       }
       if (node.declaration) {
@@ -238,6 +261,9 @@ function parseDtsFile(code: string, fromFile: string, sourceUrl: string): Parsed
         }
       }
     } else if (node.type === "ExportAllDeclaration") {
+      // Plain `export * from "..."` — bare re-export. Namespace variant
+      // (`export * as name from "..."`) parses as ExportNamedDeclaration
+      // with an ExportNamespaceSpecifier, handled above.
       reexports.push({ source: node.source.value, specifiers: "*" });
     }
   }
@@ -333,6 +359,7 @@ export async function loadTypesIndex({
 
   const symbols: TypeSymbol[] = [];
   const reexportsUnresolved: string[] = [];
+  const unresolvedExportedNames = new Set<string>();
   const visited = new Set<string>();
   visited.add(typesEntry);
 
@@ -355,7 +382,12 @@ export async function loadTypesIndex({
     symbols.push(...parsed.symbols);
 
     if (frame.depth >= MAX_REEXPORT_DEPTH) {
-      for (const r of parsed.reexports) reexportsUnresolved.push(r.source);
+      for (const r of parsed.reexports) {
+        reexportsUnresolved.push(r.source);
+        if (Array.isArray(r.specifiers)) {
+          for (const name of r.specifiers) unresolvedExportedNames.add(name);
+        }
+      }
       continue;
     }
 
@@ -366,6 +398,9 @@ export async function loadTypesIndex({
     for (const r of parsed.reexports) {
       if (!r.source.startsWith(".")) {
         reexportsUnresolved.push(r.source);
+        if (Array.isArray(r.specifiers)) {
+          for (const name of r.specifiers) unresolvedExportedNames.add(name);
+        }
         continue;
       }
       const candidates = resolveCandidatePaths(baseDir, r.source);
@@ -389,6 +424,7 @@ export async function loadTypesIndex({
     base_url: baseUrl,
     symbols,
     re_exports_unresolved: reexportsUnresolved,
+    unresolved_exported_names: unresolvedExportedNames,
   };
 
   const fetchedAt = new Date();

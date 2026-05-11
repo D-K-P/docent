@@ -39,12 +39,15 @@ export type ImportUsage = {
 
 export type AuditFinding = {
   symbol: string;
-  status: "ok" | "missing";
+  status: "ok" | "missing" | "indeterminate";
   /** When status="ok", points at the .d.ts where the symbol was found. */
   citation_url?: string;
   /** When status="missing", names some symbols that exist in current
    *  types so the user can spot a likely rename. */
   near_matches?: string[];
+  /** When status="indeterminate", the source package this symbol was
+   *  re-exported from (a cross-package re-export we didn't follow). */
+  reexported_from?: string;
 };
 
 export type AuditFileResult = {
@@ -61,6 +64,7 @@ export type AuditReport = {
   files_with_findings: number;
   total_symbols: number;
   total_missing: number;
+  total_indeterminate: number;
   per_file: AuditFileResult[];
   /** Packages we tried to audit but couldn't load types for. */
   unloadable: { package: string; reason: string }[];
@@ -225,6 +229,7 @@ export async function runAudit(
   const unloadable: { package: string; reason: string }[] = [];
   let totalSymbols = 0;
   let totalMissing = 0;
+  let totalIndeterminate = 0;
   const filesWithFindings = new Set<string>();
 
   for (const [pkg, bucket] of auditableByPackage) {
@@ -259,6 +264,17 @@ export async function runAudit(
             status: "ok",
             citation_url: matches[0]!.source_url,
           });
+        } else if (index.unresolved_exported_names.has(symbol)) {
+          // The entry .d.ts re-exports this name from another package
+          // (e.g. `export { logger } from "@trigger.dev/core/v3"`). We
+          // can't verify without loading the referenced package, so flag
+          // as indeterminate rather than missing.
+          totalIndeterminate++;
+          const finding: AuditFinding = { symbol, status: "indeterminate" };
+          // Try to find which source it came from.
+          const sourcePkg = index.re_exports_unresolved.find((src) => !src.startsWith("."));
+          if (sourcePkg) finding.reexported_from = sourcePkg;
+          findings.push(finding);
         } else {
           totalMissing++;
           filesWithFindings.add(usage.file);
@@ -293,6 +309,7 @@ export async function runAudit(
     files_with_findings: filesWithFindings.size,
     total_symbols: totalSymbols,
     total_missing: totalMissing,
+    total_indeterminate: totalIndeterminate,
     per_file: perFile,
     unloadable,
   };
@@ -309,6 +326,9 @@ export function formatAuditMarkdown(report: AuditReport): string {
   lines.push(`Auditable files (imports a registered types substrate): **${report.per_file.length}**`);
   lines.push(`Total symbol references checked: **${report.total_symbols}**`);
   lines.push(`Missing from current types: **${report.total_missing}**`);
+  if (report.total_indeterminate > 0) {
+    lines.push(`Indeterminate (cross-package re-export, not followed): **${report.total_indeterminate}**`);
+  }
   lines.push("");
 
   if (report.unloadable.length > 0) {
@@ -323,7 +343,13 @@ export function formatAuditMarkdown(report: AuditReport): string {
   if (report.total_missing === 0 && report.per_file.length > 0) {
     lines.push(`## Clean`);
     lines.push("");
-    lines.push(`Every imported symbol resolves to a current types export. No drift.`);
+    if (report.total_indeterminate > 0) {
+      lines.push(
+        `No imported symbol is missing from current types. ${report.total_indeterminate} symbol(s) are cross-package re-exports and weren't followed — verify those manually if accuracy matters.`,
+      );
+    } else {
+      lines.push(`Every imported symbol resolves to a current types export. No drift.`);
+    }
     lines.push("");
     return lines.join("\n");
   }
@@ -349,6 +375,11 @@ export function formatAuditMarkdown(report: AuditReport): string {
     for (const finding of f.findings) {
       if (finding.status === "ok") {
         lines.push(`- ✓ \`${finding.symbol}\` — [${finding.citation_url}](${finding.citation_url})`);
+      } else if (finding.status === "indeterminate") {
+        const from = finding.reexported_from ?? "another package";
+        lines.push(
+          `- ? \`${finding.symbol}\` — cross-package re-export from \`${from}\` (not followed)`,
+        );
       } else {
         let line = `- ✗ \`${finding.symbol}\` — not in current types`;
         if (finding.near_matches && finding.near_matches.length > 0) {

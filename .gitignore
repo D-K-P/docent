@@ -23,3 +23,6 @@ docs/superpowers/
 V0.2-PLAN.md
 DECISIONS.md
 OVERVIEW.md
+AUDIT-*.md
+FAILURES.md
+FINDINGS.md
