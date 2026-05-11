@@ -21,17 +21,19 @@ import { searchPages } from "./tools/search-pages.js";
 import { getPageOutline } from "./tools/get-page-outline.js";
 import { getPageSection } from "./tools/get-page-section.js";
 import { getPageFull } from "./tools/get-page-full.js";
+import { searchCodeBlocks } from "./tools/search-code-blocks.js";
 import { createIndexCache } from "./index-pipeline.js";
 import { createPageCache } from "./page-pipeline.js";
 import { createSitemapCache } from "./sitemap-pipeline.js";
 import { createDeadUrlSet } from "./dead-urls.js";
 import { createSourceHealth } from "./source-health.js";
 import { createTelemetry, type Telemetry } from "./telemetry.js";
+import { createTypesCache } from "./types-substrate.js";
 import { ToolError } from "./tool-error.js";
 
 const VERSION = "0.1.0";
 
-const SERVER_INSTRUCTIONS = `Six tools for fetching live, official docs for the libraries, APIs, and platforms a developer is building with.
+const SERVER_INSTRUCTIONS = `Seven tools for fetching live, official evidence for the libraries, APIs, and platforms a developer is building with.
 
 1. list_docs() — what's in scope. Each entry carries tier (official|community) and substrates (llms-txt|sitemap|types) so you can weight trust.
 2. get_doc_index(source) — overview of an llms.txt source: title, summary, total pages, categories, fetched_at.
@@ -39,8 +41,10 @@ const SERVER_INSTRUCTIONS = `Six tools for fetching live, official docs for the 
 4. get_page_outline(source, url) — title, description, frontmatter, heading tree. No body. Each entry has tokens_est and code_blocks_est.
 5. get_page_section(source, url, heading_path, { part? }) — one section's prose plus parent / siblings / children refs and a structured code_blocks array.
 6. get_page_full(source, url) — whole page. Fallback only; refused with code page_too_large above 25k tokens — use outline + section instead.
+7. search_code_blocks(source, query) — find exported symbols (functions, classes, types) in a source's published types. Sources with a types substrate only. Returns ranked symbol hits with signatures + JSDoc + citations to the live .d.ts on unpkg.
 
 Typical flow: list_docs → search_pages → get_page_outline → get_page_section.
+For "does method X exist with these params?" → search_code_blocks.
 
 # Coverage signal
 
@@ -52,7 +56,7 @@ Every search_pages response carries a \`coverage\` field:
 # Errors
 
 Errors carry a stable \`code\` field for programmatic dispatch:
-out_of_scope, unknown_slug, no_llms_txt_url, no_sitemap_url, url_refused, fetch_failed, vendor_unreachable, injection_detected, unknown_category, unknown_heading_path, part_out_of_range, missing_query_or_category, missing_query, page_too_large.
+out_of_scope, unknown_slug, no_llms_txt_url, no_sitemap_url, no_types_substrate, url_refused, fetch_failed, vendor_unreachable, injection_detected, unknown_category, unknown_heading_path, part_out_of_range, missing_query_or_category, missing_query, page_too_large.
 
 When fetch_failed reflects a 404/410 on a page, the error envelope arrives as JSON and may carry a \`suggested_recovery\` block — a pre-filled tool call you can make to recover (typically search_pages with topic terms derived from the failed URL). The dead URL is auto-filtered from search results for the rest of the session.
 
@@ -192,6 +196,7 @@ async function main() {
   const indexCache = createIndexCache();
   const pageCache = createPageCache();
   const sitemapCache = createSitemapCache();
+  const typesCache = createTypesCache();
   const deadUrls = createDeadUrlSet();
   const health = createSourceHealth();
   const telemetry = createTelemetry();
@@ -351,6 +356,36 @@ async function main() {
           inScope,
           cache: pageCache,
           deadUrls,
+          health,
+        }),
+    ),
+  );
+
+  server.registerTool(
+    "search_code_blocks",
+    {
+      title: "Search code blocks in a source's published types",
+      description:
+        "Find exported symbols (functions, classes, types, interfaces) in a source's `types` substrate (its published .d.ts files). Each hit carries the symbol name, kind, raw signature text, JSDoc one-liner, and a citation URL to the live .d.ts on unpkg at the resolved version. Use this for code-shaped questions — `does method X exist with these params?`, `show me the signature of Y` — instead of search_pages, which is for prose. Sources without a `types` substrate are refused with `no_types_substrate`; fall back to search_pages with code-block-relevant queries. Returns a coverage signal (strong/weak/none) so you can refuse if the symbol probably isn't in current types.",
+      inputSchema: {
+        source: z.string().describe("Slug from list_docs."),
+        query: z
+          .string()
+          .describe(
+            "Symbol name or keywords. Exact-name matches rank above substring matches; substring matches rank above haystack hits (signature + JSDoc text).",
+          ),
+      },
+    },
+    adapt(
+      "search_code_blocks",
+      telemetry,
+      ({ source, query }: { source: string; query: string }) =>
+        searchCodeBlocks({
+          slug: source,
+          query,
+          registry,
+          inScope,
+          typesCache,
           health,
         }),
     ),

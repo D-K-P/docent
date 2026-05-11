@@ -11,6 +11,7 @@ export type ToolErrorCode =
   | "unknown_slug"
   | "no_llms_txt_url"
   | "no_sitemap_url"
+  | "no_types_substrate"
   | "url_refused"
   | "fetch_failed"
   | "injection_detected"
