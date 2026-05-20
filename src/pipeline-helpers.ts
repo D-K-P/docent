@@ -42,7 +42,7 @@ export function resolveSource(
 /**
  * `kind` shapes the error hint when a fetch fails:
  *   - `page`  — 404 means the vendor's llms.txt advertised a stale URL,
- *               so we point the assistant at search_doc_pages.
+ *               so we point the assistant at search_pages.
  *   - `index` — 404 means the registered llms.txt / sitemap URL itself
  *               is gone; that's a registry-level issue.
  *
@@ -165,7 +165,7 @@ function buildPageRecovery(url: string, slug: string): SuggestedRecovery | undef
   const query = queryFromUrlPath(url);
   if (!query) return undefined;
   return {
-    tool: "search_doc_pages",
+    tool: "search_pages",
     args: { source: slug, query },
     why: "Original URL 404'd; vendor likely restructured the docs. Topic terms derived from the failed URL path. The dead URL is auto-filtered from search results in this session.",
   };

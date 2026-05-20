@@ -551,7 +551,7 @@ describe("page fetch — 404 yields suggested_recovery and marks URL dead", () =
     assert.equal(caught!.code, "fetch_failed");
     assert.ok(caught!.data?.suggested_recovery);
     const recovery = caught!.data!.suggested_recovery!;
-    assert.equal(recovery.tool, "search_doc_pages");
+    assert.equal(recovery.tool, "search_pages");
     assert.equal(recovery.args.source, "acme");
     assert.match(String(recovery.args.query), /evaluate/);
     assert.match(String(recovery.args.query), /pricing/);
