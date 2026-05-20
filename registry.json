@@ -734,20 +734,5 @@
     ],
     "tier": "official",
     "homepage": "https://react-hook-form.com"
-  },
-  "cloudflare-workers": {
-    "name": "Cloudflare Workers",
-    "description": "Serverless runtime for the edge: Workers, Pages Functions, R2, KV, D1, Durable Objects, Workers AI.",
-    "approved_domains": [
-      "developers.cloudflare.com"
-    ],
-    "substrates": [
-      {
-        "kind": "llms-txt",
-        "url": "https://developers.cloudflare.com/llms.txt"
-      }
-    ],
-    "tier": "official",
-    "homepage": "https://developers.cloudflare.com"
   }
 }
