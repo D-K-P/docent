@@ -130,6 +130,12 @@ function ensureAllowedHost(url: string): void {
       `Couldn't parse "${url}" as a URL while loading the types substrate. This is an internal bug — call list_docs and pick a different source.`,
     );
   }
+  if (parsed.protocol !== "https:") {
+    throw new ToolError(
+      "url_refused",
+      `Refusing to fetch "${url}" for the types substrate — only https is allowed (got ${parsed.protocol}). This is an internal bug.`,
+    );
+  }
   if (!ALLOWED_HOSTS.has(parsed.hostname)) {
     throw new ToolError(
       "url_refused",

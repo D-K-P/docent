@@ -296,4 +296,50 @@ describe("validateRegistry", () => {
       /must be strings or \{ host, path_prefix \} objects/,
     );
   });
+
+  for (const badHost of [
+    "127.0.0.1",
+    "169.254.169.254",
+    "10.0.0.5",
+    "192.168.1.1",
+    "0.0.0.0",
+    "localhost",
+    "ops.localhost",
+    "::1",
+    "fe80::1",
+  ]) {
+    it(`rejects "${badHost}" as approved_domains (SSRF target)`, () => {
+      assert.throws(
+        () =>
+          validateRegistry({
+            evil: {
+              name: "Evil",
+              description: "x",
+              approved_domains: [badHost],
+              substrates: [{ kind: "llms-txt", url: "https://example.com/llms.txt" }],
+              tier: "official",
+              homepage: "https://example.com",
+            },
+          }),
+        /IP literals, loopback, and localhost are not allowed/,
+      );
+    });
+  }
+
+  it("rejects an unsafe host inside a path-scoped entry too", () => {
+    assert.throws(
+      () =>
+        validateRegistry({
+          evil: {
+            name: "Evil",
+            description: "x",
+            approved_domains: [{ host: "127.0.0.1", path_prefix: "/admin" }],
+            substrates: [{ kind: "llms-txt", url: "https://example.com/llms.txt" }],
+            tier: "official",
+            homepage: "https://example.com",
+          },
+        }),
+      /IP literals, loopback, and localhost are not allowed/,
+    );
+  });
 });

@@ -70,6 +70,21 @@ describe("cli — execAdd", () => {
       assert.match(result.stderr, /Unknown slug "ghost"/);
     }
   });
+
+  it("rejects prototype-chain keys like 'constructor'", () => {
+    // `slug in registry` would return true for inherited keys; we use
+    // Object.hasOwn so the check is honest.
+    const result = execAdd("constructor", registry, cwd);
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.match(result.stderr, /Unknown slug "constructor"/);
+    }
+  });
+
+  it("rejects '__proto__' the same way", () => {
+    const result = execAdd("__proto__", registry, cwd);
+    assert.equal(result.ok, false);
+  });
 });
 
 describe("cli — execRemove", () => {

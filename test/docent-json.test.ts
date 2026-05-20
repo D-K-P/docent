@@ -91,6 +91,32 @@ describe("loadDocentConfig", () => {
       assert.throws(() => loadDocentConfig(dir), /must be a non-empty string/);
     });
   });
+
+  it("rejects an extends path that escapes the project root", () => {
+    withTempDir((dir) => {
+      writeFileSync(
+        join(dir, "docent.json"),
+        JSON.stringify({ extends: "../../etc/passwd" }),
+      );
+      assert.throws(
+        () => loadDocentConfig(dir),
+        /escapes the project root/,
+      );
+    });
+  });
+
+  it("rejects an absolute extends path", () => {
+    withTempDir((dir) => {
+      writeFileSync(
+        join(dir, "docent.json"),
+        JSON.stringify({ extends: "/etc/passwd" }),
+      );
+      assert.throws(
+        () => loadDocentConfig(dir),
+        /must be a relative path/,
+      );
+    });
+  });
 });
 
 describe("resolveScope", () => {

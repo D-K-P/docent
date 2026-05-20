@@ -223,7 +223,7 @@ async function main() {
       title: "Get doc source overview",
       description:
         "Returns one source's title, summary, total page count, category counts, tier, via, and fetched_at. Read this before calling search_pages with `category`.",
-      inputSchema: { source: z.string().describe("Slug from list_docs.") },
+      inputSchema: { source: z.string().min(1).max(64).describe("Slug from list_docs.") },
     },
     adapt("get_doc_index", telemetry, ({ source }: { source: string }) =>
       getDocIndex({ slug: source, registry, inScope, cache: indexCache, health }),
@@ -238,7 +238,7 @@ async function main() {
         "Find pages in any registered source. Iterates each source's substrates (llms-txt, sitemap, types) and merges results. Each PageHit carries a `via` tag naming its substrate. Pass `query` (keywords) and/or `category` (llms.txt only). Returns ranked candidates plus a `coverage` field — strong/weak/none — so you can refuse to confabulate when the docs probably don't cover the topic. Queries split on whitespace, code-shaped separators (`.` `_` `-` `/`), and camelCase. Cap auto-narrows to 5 when the top result clearly dominates, otherwise 15. Dead URLs from this session are filtered.\n\n" +
         "Optional `with_excerpts: true` is an Explicit Batch Fetch: it adds a one-line `enrichment.excerpt` to each result by fetching up to 5 page outlines in parallel. Adds ~1 round-trip of latency (typically 200-500ms). Default false. Use when single-call quote retrieval is worth the wait. Each enriched result is tagged `enrichment.source: \"fetch\"` (or `\"cache\"` if it was already in the page cache for free).",
       inputSchema: {
-        source: z.string().describe("Slug from list_docs."),
+        source: z.string().min(1).max(64).describe("Slug from list_docs."),
         query: z
           .string()
           .optional()
@@ -296,8 +296,12 @@ async function main() {
       description:
         "Fetches one page; returns title, description, frontmatter metadata, and heading tree. NO body. Each entry has `tokens_est` and `code_blocks_est` so you can pick the right section before fetching it. Response also carries `tier`, `fetched_at`.",
       inputSchema: {
-        source: z.string().describe("Slug from list_docs."),
-        url: z.string().url().describe("Full URL of the docs page."),
+        source: z.string().min(1).max(64).describe("Slug from list_docs."),
+        url: z
+          .string()
+          .url()
+          .refine((u) => u.startsWith("https://"), { message: "URL must use https" })
+          .describe("Full URL of the docs page."),
       },
     },
     adapt("get_page_outline", telemetry, ({ source, url }: { source: string; url: string }) =>
@@ -320,8 +324,12 @@ async function main() {
       description:
         "Returns ONE section's prose (wrapped in <docent:doc>) plus parent / prev_sibling / next_sibling / children refs and a structured `code_blocks` array. Long sections split into 1-indexed parts; pass `part` to advance. Response also carries `tier`, `fetched_at`.",
       inputSchema: {
-        source: z.string().describe("Slug from list_docs."),
-        url: z.string().url().describe("Full URL of the docs page."),
+        source: z.string().min(1).max(64).describe("Slug from list_docs."),
+        url: z
+          .string()
+          .url()
+          .refine((u) => u.startsWith("https://"), { message: "URL must use https" })
+          .describe("Full URL of the docs page."),
         heading_path: z
           .string()
           .describe("Heading breadcrumb from get_page_outline (e.g. 'AI Agent > Agent type')."),
@@ -368,7 +376,7 @@ async function main() {
       description:
         "Find exported symbols (functions, classes, types, interfaces) in a source's `types` substrate (its published .d.ts files). Each hit carries the symbol name, kind, raw signature text, JSDoc one-liner, and a citation URL to the live .d.ts on unpkg at the resolved version. Use this for code-shaped questions — `does method X exist with these params?`, `show me the signature of Y` — instead of search_pages, which is for prose. Sources without a `types` substrate are refused with `no_types_substrate`; fall back to search_pages with code-block-relevant queries. Returns a coverage signal (strong/weak/none) so you can refuse if the symbol probably isn't in current types.",
       inputSchema: {
-        source: z.string().describe("Slug from list_docs."),
+        source: z.string().min(1).max(64).describe("Slug from list_docs."),
         query: z
           .string()
           .describe(
@@ -398,8 +406,12 @@ async function main() {
       description:
         "Returns the entire page in one <docent:doc> envelope. **Fallback only** — for high-stakes verification or when section navigation has failed. Refuses with code `page_too_large` above 25k tokens; the error names the top-level headings so you can pick one with get_page_section. Prefer outline + section.",
       inputSchema: {
-        source: z.string().describe("Slug from list_docs."),
-        url: z.string().url().describe("Full URL of the docs page."),
+        source: z.string().min(1).max(64).describe("Slug from list_docs."),
+        url: z
+          .string()
+          .url()
+          .refine((u) => u.startsWith("https://"), { message: "URL must use https" })
+          .describe("Full URL of the docs page."),
       },
     },
     adapt("get_page_full", telemetry, ({ source, url }: { source: string; url: string }) =>

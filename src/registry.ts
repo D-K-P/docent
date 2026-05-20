@@ -74,6 +74,28 @@ function requireHttps(slug: string, where: string, raw: unknown): string {
   return raw;
 }
 
+/**
+ * Reject hosts that would point a fetch at the operator's own machine
+ * or cloud-provider metadata services. Real vendor docs use DNS
+ * hostnames; an IP literal or `localhost` in approved_domains is almost
+ * always a registry-PR mistake (or a malicious one) and the SSRF blast
+ * radius is large enough that we'd rather refuse loudly at validation
+ * than discover the issue at runtime.
+ *
+ * Catches:
+ *   - Any IPv4 literal (real vendor hosts use DNS, so blanket-rejecting
+ *     IPv4 has no false positives).
+ *   - Any IPv6 literal (DNS hostnames cannot contain `:`).
+ *   - `localhost` and any subdomain of it.
+ */
+function isUnsafeHost(host: string): boolean {
+  const lower = host.toLowerCase().replace(/\.$/, "");
+  if (lower === "localhost" || lower.endsWith(".localhost")) return true;
+  if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(lower)) return true;
+  if (lower.includes(":")) return true;
+  return false;
+}
+
 function requireNpmName(slug: string, where: string, raw: unknown): string {
   if (typeof raw !== "string" || raw.length === 0) {
     throw new RegistryError(`Entry "${slug}" ${where}: expected a non-empty npm package name.`);
@@ -169,6 +191,11 @@ function validateEntry(slug: string, raw: unknown): RegistryEntry {
             `Entry "${slug}".approved_domains entries must be non-empty.`,
           );
         }
+        if (isUnsafeHost(d)) {
+          throw new RegistryError(
+            `Entry "${slug}".approved_domains: refusing host "${d}" — IP literals, loopback, and localhost are not allowed.`,
+          );
+        }
         return d;
       }
       if (isObject(d)) {
@@ -177,6 +204,11 @@ function validateEntry(slug: string, raw: unknown): RegistryEntry {
         if (typeof host !== "string" || host.length === 0) {
           throw new RegistryError(
             `Entry "${slug}".approved_domains[].host must be a non-empty string.`,
+          );
+        }
+        if (isUnsafeHost(host)) {
+          throw new RegistryError(
+            `Entry "${slug}".approved_domains[].host: refusing "${host}" — IP literals, loopback, and localhost are not allowed.`,
           );
         }
         if (typeof path_prefix !== "string" || !path_prefix.startsWith("/")) {

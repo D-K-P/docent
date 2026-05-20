@@ -65,7 +65,9 @@ function writeConfig(path: string, apis: string[]): void {
 const RECONNECT_NUDGE = "Reconnect docent in your editor (e.g. /mcp) to pick up the change.";
 
 export function execAdd(slug: string, registry: Registry, cwd: string): CliResult {
-  if (!(slug in registry)) {
+  // `Object.hasOwn` (vs `in`) so inherited keys like `constructor` or
+  // `toString` don't sneak through as valid slugs.
+  if (!Object.hasOwn(registry, slug)) {
     const known = Object.keys(registry).slice(0, 12).join(", ");
     const ellipsis = Object.keys(registry).length > 12 ? ", …" : "";
     return {

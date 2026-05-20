@@ -12,7 +12,7 @@
  * Absent file = no filter; all registered APIs in scope, no extension.
  */
 import { readFileSync, existsSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+import { resolve, dirname, relative, isAbsolute, sep } from "node:path";
 
 const CONFIG_FILE = "docent.json";
 
@@ -75,10 +75,26 @@ export function loadDocentConfig(cwd: string = process.cwd()): DocentConfig {
         `${path}: "extends" must be a non-empty string path to a sibling registry JSON.`,
       );
     }
-    extendsPath = resolve(dirname(path), parsed.extends);
-    if (!existsSync(extendsPath)) {
-      throw new Error(`${path}: extends path "${parsed.extends}" does not exist (looked at ${extendsPath}).`);
+    if (isAbsolute(parsed.extends)) {
+      throw new Error(
+        `${path}: "extends" must be a relative path inside the project, got absolute "${parsed.extends}".`,
+      );
     }
+    const projectRoot = dirname(path);
+    const resolved = resolve(projectRoot, parsed.extends);
+    // The resolved path must stay under the project root. `path.relative`
+    // returns a `..`-prefixed string when the target is outside, which is
+    // the cheapest portable check.
+    const rel = relative(projectRoot, resolved);
+    if (rel === "" || rel.startsWith(".." + sep) || rel === "..") {
+      throw new Error(
+        `${path}: "extends" path "${parsed.extends}" escapes the project root.`,
+      );
+    }
+    if (!existsSync(resolved)) {
+      throw new Error(`${path}: extends path "${parsed.extends}" does not exist (looked at ${resolved}).`);
+    }
+    extendsPath = resolved;
   }
 
   return { rawApis, extendsPath, path };
