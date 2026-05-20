@@ -34,6 +34,10 @@ const FIXTURES: Fixture[] = [
   { slug: "aws-sdk-s3", npm: "@aws-sdk/client-s3", knownSymbol: "S3Client" },
   { slug: "next-safe-action", npm: "next-safe-action", knownSymbol: "createSafeActionClient" },
   { slug: "react-hook-form", npm: "react-hook-form", knownSymbol: "useForm" },
+  // cloudflare-workers intentionally omitted: @cloudflare/workers-types is
+  // ambient (declare class / declare var, no `export` keywords at the root),
+  // so the types substrate extracts 0 symbols. Cloudflare Workers is
+  // registered as llms-txt only — see registry.json.
   // More entries added per task as substrates land.
 ];
 
