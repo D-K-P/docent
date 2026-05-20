@@ -1,10 +1,6 @@
 # docent
 
-> Stop your AI hallucinating SDK calls.
-
-![docent demo](assets/hero.gif)
-
-docent is an MCP server that hands your coding assistant live, official docs and types from a strict allowlist of vendor sources. Every response is tagged with the URL it came from and a fetch timestamp. Ships with `docent audit` to flag stale third-party symbols in code your assistant just wrote.
+MCP server that hands a coding assistant live, official docs and types from a strict allowlist of vendor sources. Every response is tagged with the URL it came from and a fetch timestamp. Ships with `docent audit` for flagging stale third-party symbols in code already written.
 
 46 sources today. No crawler, no embeddings, no cached snapshots.
 
@@ -81,7 +77,7 @@ Drop `docent.json` in your project root to scope which sources are exposed:
 
 Without it, every registered source is in scope. Add `"extends": "./local-registry.json"` to merge a project-local registry for private SDKs. Reconnect docent in your editor (e.g. `/mcp`) after editing scope.
 
-## vs. other approaches
+## Trade-offs
 
 |                          | docent          | Context7      | WebFetch / Google |
 | ------------------------ | --------------- | ------------- | ----------------- |
@@ -93,9 +89,7 @@ Without it, every registered source is in scope. Add `"extends": "./local-regist
 | Refusal signal           | yes             | no            | no                |
 | Source breadth (today)   | 46 vendors      | thousands     | the internet      |
 
-docent trades breadth for trust. If a vendor publishes an `llms.txt` (or a sitemap, or types on npm), docent can route through it under the citation contract. If they don't, you fall back to WebFetch like before. Context7 has more sources but you're trusting their snippet store, not the vendor.
-
-docent is not a search engine, not a fact-checker, not a code fixer, not a version manager. It hands the assistant evidence and the developer an audit trail.
+docent trades breadth for trust. If a vendor publishes an `llms.txt` (or sitemap, or types on npm), docent routes through it under the citation contract. If they don't, fall back to WebFetch. Not a search engine, fact-checker, code fixer, or version manager — just evidence and an audit trail.
 
 ## Trust model
 
