@@ -1,6 +1,6 @@
 {
   "name": "docent",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Open source MCP server that gives AI coding assistants accurate, up-to-date API docs from official llms.txt sources.",
   "license": "MIT",
   "author": "D-K-P",

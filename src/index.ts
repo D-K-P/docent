@@ -31,7 +31,7 @@ import { createTelemetry, type Telemetry } from "./telemetry.js";
 import { createTypesCache } from "./types-substrate.js";
 import { ToolError } from "./tool-error.js";
 
-const VERSION = "0.1.0";
+const VERSION = "1.0.0";
 
 const SERVER_INSTRUCTIONS = `Seven tools for fetching live, official evidence for the libraries, APIs, and platforms a developer is building with.
 
