@@ -1,0 +1,53 @@
+/**
+ * Live-fetch sanity check for every types substrate in the registry.
+ * Network-gated: set DOCENT_TEST_NETWORK=1 to run. Off in default
+ * `pnpm test` so unit tests stay offline-deterministic.
+ *
+ * Each fixture asserts the substrate loads AND a known-good symbol
+ * appears in the extracted index. When you add a new types substrate,
+ * add a fixture entry. Verification is automatic.
+ */
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { loadTypesIndex, createTypesCache } from "../src/types-substrate.ts";
+
+type Fixture = {
+  slug: string;
+  npm: string;
+  /** A symbol name that MUST appear in the extracted types. Choose a
+   *  stable, top-level export. If this symbol disappears across SDK
+   *  versions, the fixture is the canary. */
+  knownSymbol: string;
+};
+
+const FIXTURES: Fixture[] = [
+  { slug: "trigger-dev", npm: "@trigger.dev/sdk", knownSymbol: "task" },
+  // More entries added per task as substrates land.
+];
+
+const NETWORK = process.env.DOCENT_TEST_NETWORK === "1";
+
+describe("types substrate fixtures (live)", () => {
+  if (!NETWORK) {
+    it.skip("set DOCENT_TEST_NETWORK=1 to run live substrate checks", () => {});
+    return;
+  }
+  for (const f of FIXTURES) {
+    it(`loads ${f.npm} and finds ${f.knownSymbol}`, async () => {
+      const cache = createTypesCache();
+      const { index } = await loadTypesIndex({
+        slug: f.slug,
+        npmPackage: f.npm,
+        cache,
+      });
+      assert.ok(index.symbols.length > 0, `no symbols extracted from ${f.npm}`);
+      const found = index.symbols.some((s) => s.name === f.knownSymbol);
+      const unresolved = index.unresolved_exported_names.has(f.knownSymbol);
+      assert.ok(
+        found || unresolved,
+        `expected ${f.knownSymbol} to be exported (directly or as cross-package re-export). ` +
+          `Extracted symbols include: ${index.symbols.slice(0, 5).map((s) => s.name).join(", ")}`,
+      );
+    });
+  }
+});
