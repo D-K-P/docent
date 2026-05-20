@@ -23,7 +23,7 @@
  */
 import { parse } from "@babel/parser";
 import type { Statement } from "@babel/types";
-import { fetchText as defaultFetchText, type Fetcher } from "./fetcher.js";
+import { fetchText, type Fetcher } from "./fetcher.js";
 import { scanForInjection } from "./injection-scan.js";
 import { ToolError } from "./tool-error.js";
 import { LruCache, type CacheLike } from "./lru.js";
@@ -32,6 +32,33 @@ import type { SourceHealth } from "./source-health.js";
 
 /** Hosts the types substrate is allowed to fetch from. */
 const ALLOWED_HOSTS = new Set(["registry.npmjs.org", "unpkg.com"]);
+
+/** Default fetcher: enforces ALLOWED_HOSTS on every redirect hop too,
+ *  so a malicious or compromised npm/unpkg response can't bounce us
+ *  somewhere else. */
+const defaultFetchText: Fetcher = (url: string) =>
+  fetchText(url, {
+    checkRedirect: (next) => {
+      let host: string;
+      try {
+        host = new URL(next).hostname;
+      } catch {
+        return { ok: false, reason: `unparseable redirect target ${next}` };
+      }
+      if (!ALLOWED_HOSTS.has(host)) {
+        return {
+          ok: false,
+          reason: `redirect target host "${host}" not in types-substrate allow-list (${[...ALLOWED_HOSTS].join(", ")})`,
+        };
+      }
+      return { ok: true };
+    },
+  });
+
+/** Semver-ish: digits.digits.digits with optional pre-release / build
+ *  metadata. Tight enough that a "../foo" or "1.0.0; rm -rf" returned
+ *  by a compromised npm metadata can't slip into the unpkg URL path. */
+const SEMVER_RE = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.\-]+)?(?:\+[0-9A-Za-z.\-]+)?$/;
 
 /** Max nested re-export depth. The entry .d.ts plus one hop covers the
  *  flat-barrel pattern most modern SDKs use. Deeper recursion blows up
@@ -274,12 +301,37 @@ function parseDtsFile(code: string, fromFile: string, sourceUrl: string): Parsed
   return { symbols, reexports };
 }
 
+/**
+ * `types` / `typings` / `main` come straight from a package's npm
+ * metadata. A compromised metadata response (or a malicious package on
+ * the substrate list) could include `..` or absolute paths to walk
+ * unpkg out of the package's directory and serve a different package's
+ * file. Reject anything that isn't a relative path inside the package.
+ */
+function safeRelativePath(candidate: string): string | null {
+  if (!candidate) return null;
+  if (candidate.startsWith("/")) return null;
+  const normalised = candidate.replace(/^\.\//, "");
+  const segments = normalised.split("/");
+  for (const seg of segments) {
+    if (seg === ".." || seg === "" || seg === ".") return null;
+  }
+  return normalised;
+}
+
 function resolveTypesEntry(meta: NpmMeta): string {
   const { types, typings, main } = meta;
-  if (typeof types === "string" && types) return types;
-  if (typeof typings === "string" && typings) return typings;
-  if (typeof main === "string" && main) {
-    return main.replace(/\.(c?js|mjs)$/, ".d.ts");
+  if (typeof types === "string") {
+    const safe = safeRelativePath(types);
+    if (safe) return safe;
+  }
+  if (typeof typings === "string") {
+    const safe = safeRelativePath(typings);
+    if (safe) return safe;
+  }
+  if (typeof main === "string") {
+    const safe = safeRelativePath(main.replace(/\.(c?js|mjs)$/, ".d.ts"));
+    if (safe) return safe;
   }
   return "index.d.ts";
 }
@@ -340,13 +392,20 @@ export async function loadTypesIndex({
     );
   }
   const meta = metaRaw as NpmMeta;
-  const version = typeof meta.version === "string" ? meta.version : null;
-  if (!version) {
+  const versionRaw = typeof meta.version === "string" ? meta.version : null;
+  if (!versionRaw) {
     throw new ToolError(
       "fetch_failed",
       `Couldn't load types for "${npmPackage}" — npm metadata is missing a version field. Try again later, or call list_docs and pick a source with an llms-txt substrate.`,
     );
   }
+  if (!SEMVER_RE.test(versionRaw)) {
+    throw new ToolError(
+      "fetch_failed",
+      `Refusing to load types for "${npmPackage}" — npm metadata returned a non-semver version ("${versionRaw.slice(0, 64)}"). This may be a compromised metadata response. Use search_pages instead.`,
+    );
+  }
+  const version = versionRaw;
 
   const typesEntry = resolveTypesEntry(meta);
   const entryUrl = unpkgUrl(npmPackage, version, typesEntry);

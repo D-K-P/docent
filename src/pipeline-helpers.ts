@@ -4,13 +4,32 @@
  * scan + parse + cache"; pulling the trust gates here keeps a single
  * place to read.
  */
-import type { Registry, RegistryEntry } from "./registry.js";
-import { FetchError, type Fetcher } from "./fetcher.js";
+import type { ApprovedDomain, Registry, RegistryEntry } from "./registry.js";
+import { fetchText, FetchError, type Fetcher } from "./fetcher.js";
+import { checkDomain } from "./domain-check.js";
 import { scanForInjection } from "./injection-scan.js";
 import { ToolError, type SuggestedRecovery } from "./tool-error.js";
 import type { DeadUrlSet } from "./dead-urls.js";
 import type { SourceHealth } from "./source-health.js";
 import { queryFromUrlPath } from "./url-derivation.js";
+
+/**
+ * Wraps the default fetcher with an entry-scoped redirect allowlist so
+ * 3xx hops are revalidated against the same `approved_domains` the
+ * initial URL was checked against. Defeats SSRF via a vendor open-redirect
+ * or 302 to internal infra.
+ */
+export function makeAllowlistFetcher(
+  approved: ReadonlyArray<ApprovedDomain>,
+): Fetcher {
+  return (url: string) =>
+    fetchText(url, {
+      checkRedirect: (next) => {
+        const r = checkDomain(next, approved);
+        return r.ok ? { ok: true } : { ok: false, reason: r.reason };
+      },
+    });
+}
 
 export type ResolvedSource = { entry: RegistryEntry };
 

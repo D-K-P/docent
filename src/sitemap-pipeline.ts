@@ -10,9 +10,9 @@
  */
 import { findSubstrate, type Registry, type ApprovedDomain } from "./registry.js";
 import { checkDomain } from "./domain-check.js";
-import { fetchText as defaultFetchText, type Fetcher } from "./fetcher.js";
+import type { Fetcher } from "./fetcher.js";
 import { parseSitemap, type SitemapUrlEntry } from "./sitemap-parser.js";
-import { fetchAndScan, resolveSource } from "./pipeline-helpers.js";
+import { fetchAndScan, makeAllowlistFetcher, resolveSource } from "./pipeline-helpers.js";
 import { ToolError } from "./tool-error.js";
 import { LruCache, type CacheLike } from "./lru.js";
 import { CACHE_CAPACITY } from "./limits.js";
@@ -77,7 +77,7 @@ export async function loadSitemap({
   inScope,
   cache,
   health,
-  fetcher = defaultFetchText,
+  fetcher,
 }: LoadSitemapInput): Promise<LoadedSitemap> {
   const { entry } = resolveSource(slug, registry, inScope);
   const sitemapSubstrate = findSubstrate(entry, "sitemap");
@@ -92,7 +92,8 @@ export async function loadSitemap({
   const cached = cache.get(slug);
   if (cached) return cached;
 
-  const raw = await fetchAndScan(sitemapUrl, fetcher, {
+  const effectiveFetcher = fetcher ?? makeAllowlistFetcher(entry.approved_domains);
+  const raw = await fetchAndScan(sitemapUrl, effectiveFetcher, {
     kind: "index",
     slug,
     health,
@@ -112,7 +113,7 @@ export async function loadSitemap({
       eligible.map(async (child) => {
         const domainOk = checkDomain(child.loc, entry.approved_domains);
         if (!domainOk.ok) return null;
-        const childRaw = await fetchAndScan(domainOk.url.toString(), fetcher, {
+        const childRaw = await fetchAndScan(domainOk.url.toString(), effectiveFetcher, {
           kind: "index",
           slug,
           health,

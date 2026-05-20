@@ -8,10 +8,10 @@
  * stay symmetrical between index-level and page-level reads.
  */
 import { findSubstrate, type Registry } from "./registry.js";
-import { fetchText as defaultFetchText, type Fetcher } from "./fetcher.js";
+import type { Fetcher } from "./fetcher.js";
 import { parseLlmsTxt, type ParsedIndex } from "./parser.js";
 import { ToolError } from "./tool-error.js";
-import { fetchAndScan, resolveSource } from "./pipeline-helpers.js";
+import { fetchAndScan, makeAllowlistFetcher, resolveSource } from "./pipeline-helpers.js";
 import { LruCache, type CacheLike } from "./lru.js";
 import { CACHE_CAPACITY } from "./limits.js";
 import type { SourceHealth } from "./source-health.js";
@@ -43,9 +43,10 @@ export async function loadIndex({
   inScope,
   cache,
   health,
-  fetcher = defaultFetchText,
+  fetcher,
 }: LoadIndexInput): Promise<LoadedIndex> {
   const { entry } = resolveSource(slug, registry, inScope);
+  const effectiveFetcher = fetcher ?? makeAllowlistFetcher(entry.approved_domains);
   const llmsTxtSubstrate = findSubstrate(entry, "llms-txt");
   if (!llmsTxtSubstrate) {
     throw new ToolError(
@@ -65,7 +66,7 @@ export async function loadIndex({
     };
   }
 
-  const raw = await fetchAndScan(llmsTxtUrl, fetcher, {
+  const raw = await fetchAndScan(llmsTxtUrl, effectiveFetcher, {
     kind: "index",
     slug,
     health,

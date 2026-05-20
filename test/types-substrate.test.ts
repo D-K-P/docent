@@ -213,3 +213,76 @@ describe("searchSymbols", () => {
     assert.ok(names.includes("task"));
   });
 });
+
+describe("loadTypesIndex — metadata validation", () => {
+  it("refuses a non-semver version field", async () => {
+    const fetcher = async (url: string) => {
+      if (url === NPM_LATEST) {
+        return JSON.stringify({
+          version: "1.0.0/../malicious-pkg/1.0.0",
+          types: "./dist/index.d.ts",
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    };
+    await assert.rejects(
+      () =>
+        loadTypesIndex({
+          slug: "acme",
+          npmPackage: "acme-sdk",
+          cache: createTypesCache(),
+          fetcher,
+        }),
+      (err: unknown) =>
+        err instanceof ToolError && /non-semver version/i.test(err.message),
+    );
+  });
+
+  it("refuses a types field that escapes the package directory", async () => {
+    const fetcher = async (url: string) => {
+      if (url === NPM_LATEST) {
+        return JSON.stringify({
+          version: "1.0.0",
+          types: "../../other-pkg/leak.d.ts",
+        });
+      }
+      // Fall through to the "default index.d.ts" fetch — that's what
+      // safeRelativePath should fall back to after rejecting the
+      // attacker-controlled types field.
+      if (url === "https://unpkg.com/acme-sdk@1.0.0/index.d.ts") {
+        return "export const ok: true;";
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    };
+    const { index } = await loadTypesIndex({
+      slug: "acme",
+      npmPackage: "acme-sdk",
+      cache: createTypesCache(),
+      fetcher,
+    });
+    assert.equal(index.types_entry, "index.d.ts");
+    assert.ok(index.symbols.find((s) => s.name === "ok"));
+  });
+
+  it("refuses an absolute-path types field", async () => {
+    const fetcher = async (url: string) => {
+      if (url === NPM_LATEST) {
+        return JSON.stringify({
+          version: "1.0.0",
+          types: "/etc/passwd",
+        });
+      }
+      if (url === "https://unpkg.com/acme-sdk@1.0.0/index.d.ts") {
+        return "export const ok: true;";
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    };
+    const { index } = await loadTypesIndex({
+      slug: "acme",
+      npmPackage: "acme-sdk",
+      cache: createTypesCache(),
+      fetcher,
+    });
+    assert.equal(index.types_entry, "index.d.ts");
+  });
+});
