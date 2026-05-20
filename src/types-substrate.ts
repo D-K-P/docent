@@ -98,12 +98,15 @@ function ensureAllowedHost(url: string): void {
   try {
     parsed = new URL(url);
   } catch {
-    throw new ToolError("url_refused", `types substrate: bad URL "${url}".`);
+    throw new ToolError(
+      "url_refused",
+      `Couldn't parse "${url}" as a URL while loading the types substrate. This is an internal bug — call list_docs and pick a different source.`,
+    );
   }
   if (!ALLOWED_HOSTS.has(parsed.hostname)) {
     throw new ToolError(
       "url_refused",
-      `types substrate refuses host "${parsed.hostname}". Allowed: ${[...ALLOWED_HOSTS].join(", ")}.`,
+      `Refusing to fetch "${url}" for the types substrate — host "${parsed.hostname}" isn't on the allow-list (${[...ALLOWED_HOSTS].join(", ")}). Use search_pages instead, or call list_docs to pick a different source.`,
     );
   }
 }
@@ -116,7 +119,7 @@ async function fetchJson(url: string, fetcher: Fetcher): Promise<unknown> {
   } catch (err) {
     throw new ToolError(
       "fetch_failed",
-      `types substrate: ${url} returned non-JSON: ${(err as Error).message}`,
+      `Couldn't parse JSON from ${url} (${(err as Error).message}). npm or unpkg may be having a bad moment — retry, or use search_pages on a source with an llms-txt substrate.`,
     );
   }
 }
@@ -130,7 +133,7 @@ async function fetchTypesFile(url: string, fetcher: Fetcher): Promise<string> {
   if (scan.hit) {
     throw new ToolError(
       "injection_detected",
-      `types substrate: injection pattern matched in ${url}: ${scan.matches.map((m) => m.pattern).join(", ")}`,
+      `Refusing to return ${url} — injection patterns detected in the .d.ts (${scan.matches.map((m) => m.pattern).join(", ")}). Don't retry; use search_pages on this source instead.`,
     );
   }
   return raw;
@@ -315,7 +318,7 @@ export async function loadTypesIndex({
   if (health?.isUnreachable(slug)) {
     throw new ToolError(
       "vendor_unreachable",
-      `Source "${slug}" was marked unreachable earlier this session (3+ failures).`,
+      `Source "${slug}" was marked unreachable earlier this session (3+ failures). Try a different source from list_docs, or fall back to search_pages on a source with an llms-txt substrate.`,
     );
   }
 
@@ -333,7 +336,7 @@ export async function loadTypesIndex({
   if (typeof metaRaw !== "object" || metaRaw === null) {
     throw new ToolError(
       "fetch_failed",
-      `types substrate: registry.npmjs.org returned non-object metadata for "${npmPackage}".`,
+      `Couldn't load types for "${npmPackage}" — npm returned malformed metadata. Try again later, or call list_docs and pick a source with an llms-txt substrate.`,
     );
   }
   const meta = metaRaw as NpmMeta;
@@ -341,7 +344,7 @@ export async function loadTypesIndex({
   if (!version) {
     throw new ToolError(
       "fetch_failed",
-      `types substrate: no version in npm metadata for "${npmPackage}".`,
+      `Couldn't load types for "${npmPackage}" — npm metadata is missing a version field. Try again later, or call list_docs and pick a source with an llms-txt substrate.`,
     );
   }
 

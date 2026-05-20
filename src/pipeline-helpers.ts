@@ -31,7 +31,10 @@ export function resolveSource(
   }
   const entry = registry[slug];
   if (!entry) {
-    throw new ToolError("unknown_slug", `Unknown source slug: "${slug}".`);
+    throw new ToolError(
+      "unknown_slug",
+      `Unknown source slug: "${slug}". Call list_docs to see registered sources.`,
+    );
   }
   return { entry };
 }
@@ -74,7 +77,7 @@ export async function fetchAndScan(
     throw new ToolError(
       "vendor_unreachable",
       `Source "${slug}" is marked unreachable for this session after repeated failures. ` +
-        `Try a different source, or tell the user the vendor's docs appear to be unreachable right now.`,
+        `Try a different source from list_docs, or tell the user the vendor's docs appear to be unreachable right now.`,
     );
   }
 
@@ -95,7 +98,8 @@ export async function fetchAndScan(
     const names = scan.matches.map((m) => m.pattern).join(", ");
     throw new ToolError(
       "injection_detected",
-      `Refusing to return ${url} — injection patterns detected (${names}).`,
+      `Refusing to return ${url} — injection patterns detected (${names}). ` +
+        `Don't retry this URL; try a different page from search_pages.`,
     );
   }
   return raw;
@@ -115,10 +119,10 @@ function isCountableFailure(err: unknown): boolean {
 }
 
 const STALE_PAGE_HINT =
-  "The vendor's llms.txt may advertise a stale URL — call search_doc_pages with the topic terms to find the current one.";
+  "The vendor's llms.txt may advertise a stale URL — call search_pages with the topic terms to find the current one.";
 
 const STALE_INDEX_HINT =
-  "The registered llms.txt / sitemap URL appears to be gone — file an issue or update registry.json.";
+  "The registered llms.txt / sitemap URL appears to be gone — try a different source from list_docs, or file an issue to update registry.json.";
 
 function fetchFailure(
   url: string,
@@ -131,7 +135,10 @@ function fetchFailure(
   const isMissing = status === 404 || status === 410;
 
   if (!isMissing) {
-    return new ToolError("fetch_failed", `Could not fetch ${url}: ${baseMsg}.`);
+    return new ToolError(
+      "fetch_failed",
+      `Could not fetch ${url}: ${baseMsg}. The vendor's host may be down — try again later, or fall back to a different source from list_docs.`,
+    );
   }
 
   if (kind === "index") {

@@ -66,7 +66,7 @@ export async function loadPage({
     throw new ToolError(
       "url_refused",
       `Refusing to fetch ${url}: ${check.reason}. ` +
-        `Only URLs on approved_domains for "${slug}" are allowed.`,
+        `Only URLs on approved_domains for "${slug}" are allowed — call search_pages with the topic terms to find a URL on the registered hosts.`,
     );
   }
 

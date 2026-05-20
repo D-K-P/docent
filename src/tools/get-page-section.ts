@@ -74,7 +74,8 @@ export async function getPageSection(
     throw new ToolError(
       "part_out_of_range",
       `part ${requestedPart} is out of range for "${input.heading_path}" ` +
-        `(this section has ${section.parts.length} part(s)).`,
+        `(this section has ${section.parts.length} part(s)). ` +
+        `Call get_page_section with a part between 1 and ${section.parts.length}.`,
     );
   }
   const part = section.parts[requestedPart - 1]!;

@@ -80,7 +80,7 @@ export async function searchDocPages(
         "unknown_category",
         `Unknown category "${input.category}" for ${entry.name}. ` +
           `Known categories include: ${sample}${seen.size > 10 ? ", …" : ""}. ` +
-          `Call get_doc_index to see all category names.`,
+          `Call get_doc_index to see the full list, then retry with a category from there.`,
       );
     }
     resolvedCategory = known;
