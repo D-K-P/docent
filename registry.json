@@ -9,6 +9,10 @@
       {
         "kind": "llms-txt",
         "url": "https://docs.anthropic.com/llms.txt"
+      },
+      {
+        "kind": "types",
+        "npm": "@anthropic-ai/sdk"
       }
     ],
     "tier": "official",
@@ -43,6 +47,10 @@
       {
         "kind": "llms-txt",
         "url": "https://fal.ai/docs/llms.txt"
+      },
+      {
+        "kind": "types",
+        "npm": "@fal-ai/client"
       }
     ],
     "tier": "official",
@@ -179,6 +187,10 @@
       {
         "kind": "llms-txt",
         "url": "https://supabase.com/docs/llms.txt"
+      },
+      {
+        "kind": "types",
+        "npm": "@supabase/supabase-js"
       }
     ],
     "tier": "official",
@@ -224,6 +236,10 @@
       {
         "kind": "llms-txt",
         "url": "https://resend.com/docs/llms.txt"
+      },
+      {
+        "kind": "types",
+        "npm": "resend"
       }
     ],
     "tier": "official",
@@ -270,6 +286,10 @@
       {
         "kind": "llms-txt",
         "url": "https://orm.drizzle.team/llms.txt"
+      },
+      {
+        "kind": "types",
+        "npm": "drizzle-orm"
       }
     ],
     "tier": "official",
@@ -300,6 +320,10 @@
       {
         "kind": "sitemap",
         "url": "https://ai-sdk.dev/sitemap.xml"
+      },
+      {
+        "kind": "types",
+        "npm": "ai"
       }
     ],
     "tier": "official",

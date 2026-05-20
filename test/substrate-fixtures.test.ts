@@ -22,6 +22,12 @@ type Fixture = {
 
 const FIXTURES: Fixture[] = [
   { slug: "trigger-dev", npm: "@trigger.dev/sdk", knownSymbol: "task" },
+  { slug: "anthropic", npm: "@anthropic-ai/sdk", knownSymbol: "Anthropic" },
+  { slug: "supabase", npm: "@supabase/supabase-js", knownSymbol: "createClient" },
+  { slug: "drizzle", npm: "drizzle-orm", knownSymbol: "aliasedTable" },
+  { slug: "vercel-ai-sdk", npm: "ai", knownSymbol: "generateText" },
+  { slug: "resend", npm: "resend", knownSymbol: "Resend" },
+  { slug: "fal-ai", npm: "@fal-ai/client", knownSymbol: "fal" },
   // More entries added per task as substrates land.
 ];
 
