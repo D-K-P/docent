@@ -631,5 +631,108 @@
     ],
     "tier": "official",
     "homepage": "https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/"
+  },
+  "upstash": {
+    "name": "Upstash",
+    "description": "Serverless data platform: Redis, ratelimit, vector. TypeScript SDKs with edge-runtime support.",
+    "approved_domains": [
+      "upstash.com",
+      "docs.upstash.com"
+    ],
+    "substrates": [
+      {
+        "kind": "llms-txt",
+        "url": "https://upstash.com/docs/llms.txt"
+      },
+      {
+        "kind": "types",
+        "npm": "@upstash/redis"
+      }
+    ],
+    "tier": "official",
+    "homepage": "https://upstash.com/docs"
+  },
+  "posthog": {
+    "name": "PostHog",
+    "description": "Product analytics, session replay, feature flags. JS and Node SDKs with Next.js App Router integration.",
+    "approved_domains": [
+      "posthog.com"
+    ],
+    "substrates": [
+      {
+        "kind": "types",
+        "npm": "posthog-js"
+      }
+    ],
+    "tier": "official",
+    "homepage": "https://posthog.com/docs"
+  },
+  "sentry": {
+    "name": "Sentry",
+    "description": "Error tracking and performance monitoring. Next.js SDK with setup wizard, tracing, session replay.",
+    "approved_domains": [
+      "docs.sentry.io"
+    ],
+    "substrates": [
+      {
+        "kind": "llms-txt",
+        "url": "https://docs.sentry.io/llms.txt"
+      },
+      {
+        "kind": "types",
+        "npm": "@sentry/nextjs"
+      }
+    ],
+    "tier": "official",
+    "homepage": "https://docs.sentry.io"
+  },
+  "aws-sdk-s3": {
+    "name": "AWS SDK for JavaScript — S3 client",
+    "description": "Official AWS SDK v3 client for S3: presigned URLs, multipart uploads, lifecycle policies, bucket operations.",
+    "approved_domains": [
+      "docs.aws.amazon.com"
+    ],
+    "substrates": [
+      {
+        "kind": "llms-txt",
+        "url": "https://docs.aws.amazon.com/llms.txt"
+      },
+      {
+        "kind": "types",
+        "npm": "@aws-sdk/client-s3"
+      }
+    ],
+    "tier": "official",
+    "homepage": "https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/client/s3/"
+  },
+  "next-safe-action": {
+    "name": "next-safe-action",
+    "description": "Typed Next.js server actions with input/output validation, middleware, and form integration.",
+    "approved_domains": [
+      "next-safe-action.dev"
+    ],
+    "substrates": [
+      {
+        "kind": "types",
+        "npm": "next-safe-action"
+      }
+    ],
+    "tier": "official",
+    "homepage": "https://next-safe-action.dev"
+  },
+  "react-hook-form": {
+    "name": "React Hook Form",
+    "description": "Performant, flexible form library for React with built-in validation and resolver adapters (Zod, Yup, Valibot).",
+    "approved_domains": [
+      "react-hook-form.com"
+    ],
+    "substrates": [
+      {
+        "kind": "types",
+        "npm": "react-hook-form"
+      }
+    ],
+    "tier": "official",
+    "homepage": "https://react-hook-form.com"
   }
 }

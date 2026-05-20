@@ -28,6 +28,12 @@ const FIXTURES: Fixture[] = [
   { slug: "vercel-ai-sdk", npm: "ai", knownSymbol: "generateText" },
   { slug: "resend", npm: "resend", knownSymbol: "Resend" },
   { slug: "fal-ai", npm: "@fal-ai/client", knownSymbol: "fal" },
+  { slug: "upstash", npm: "@upstash/redis", knownSymbol: "Redis" },
+  { slug: "posthog", npm: "posthog-js", knownSymbol: "PostHog" },
+  { slug: "sentry", npm: "@sentry/nextjs", knownSymbol: "init" },
+  { slug: "aws-sdk-s3", npm: "@aws-sdk/client-s3", knownSymbol: "S3Client" },
+  { slug: "next-safe-action", npm: "next-safe-action", knownSymbol: "createSafeActionClient" },
+  { slug: "react-hook-form", npm: "react-hook-form", knownSymbol: "useForm" },
   // More entries added per task as substrates land.
 ];
 
