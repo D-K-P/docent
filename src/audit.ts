@@ -340,27 +340,24 @@ export function formatAuditMarkdown(report: AuditReport): string {
     lines.push("");
   }
 
-  if (report.total_missing === 0 && report.per_file.length > 0) {
-    lines.push(`## Clean`);
-    lines.push("");
-    if (report.total_indeterminate > 0) {
-      lines.push(
-        `No imported symbol is missing from current types. ${report.total_indeterminate} symbol(s) are cross-package re-exports and weren't followed — verify those manually if accuracy matters.`,
-      );
-    } else {
-      lines.push(`Every imported symbol resolves to a current types export. No drift.`);
-    }
-    lines.push("");
-    return lines.join("\n");
-  }
-
   if (report.per_file.length === 0) {
     lines.push(`No files imported from a registered types substrate. Nothing to audit.`);
     lines.push("");
     return lines.join("\n");
   }
 
-  lines.push(`## Findings`);
+  if (report.total_missing === 0) {
+    if (report.total_indeterminate > 0) {
+      lines.push(
+        `✓ No imported symbol is missing from current types. ${report.total_indeterminate} symbol(s) are cross-package re-exports — flagged below as \`?\` since docent doesn't follow into other packages.`,
+      );
+    } else {
+      lines.push(`✓ Every imported symbol resolves to a current types export. No drift.`);
+    }
+    lines.push("");
+  }
+
+  lines.push(`## Per-file findings`);
   lines.push("");
 
   let currentFile = "";

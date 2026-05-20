@@ -21,8 +21,10 @@ docs/superpowers/
 
 # Internal planning, decisions, overview - kept local, not committed
 V0.2-PLAN.md
+V1.0-PLAN.md
 DECISIONS.md
 OVERVIEW.md
 AUDIT-*.md
+COVERAGE-*.md
 FAILURES.md
 FINDINGS.md
