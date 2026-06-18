@@ -734,5 +734,20 @@
     ],
     "tier": "official",
     "homepage": "https://react-hook-form.com"
+  },
+  "vite": {
+    "name": "Vite",
+    "description": "Frontend build tool and dev server: native ESM dev, Rollup-based production builds, HMR, plugins, SSR, and library mode.",
+    "approved_domains": [
+      "vite.dev"
+    ],
+    "substrates": [
+      {
+        "kind": "sitemap",
+        "url": "https://vite.dev/sitemap.xml"
+      }
+    ],
+    "tier": "official",
+    "homepage": "https://vite.dev"
   }
 }
