@@ -1,6 +1,6 @@
 # docent
 
-MCP server that hands a coding assistant live, official docs and types from a strict allowlist of vendor sources. Every response is tagged with the URL it came from and a fetch timestamp. Ships with `docent audit` for flagging stale third-party symbols in code already written.
+MCP server that hands your AI coding assistant **verified, non-hallucinated patterns** — real signatures and docs pulled live from the official sources of whatever you're building with, so it writes against what the vendor actually shipped, not the snapshot frozen into its training data. Every response is tagged with the URL it came from and a fetch timestamp, from a strict allowlist of vendor sources.
 
 46 sources today. No crawler, no embeddings, no cached snapshots.
 
@@ -67,7 +67,7 @@ docent audit [path]          # drift check: imported symbols vs current types
 docent help
 ```
 
-`docent audit` walks a TS/JS directory, extracts imports from packages with a `types` substrate, loads each vendor's current `.d.ts` from unpkg, and emits a markdown report flagging anything that no longer exists. Useful before shipping examples or AI-generated code that references third-party SDKs.
+`docent audit` is the same verified-pattern engine pointed at code you're about to change — building a feature, reworking one — to confirm the symbols you're leaning on still exist. It walks a TS/JS directory, extracts imports from packages with a `types` substrate, loads each vendor's current `.d.ts` from unpkg, and emits a markdown report. It reports facts (`ok` / `missing` / `indeterminate`) with citations, never fixes. A build-loop check, not a repo auditor.
 
 Drop `docent.json` in your project root to scope which sources are exposed:
 
@@ -89,7 +89,7 @@ Without it, every registered source is in scope. Add `"extends": "./local-regist
 | Refusal signal           | yes             | no            | no                |
 | Source breadth (today)   | 46 vendors      | thousands     | the internet      |
 
-docent trades breadth for trust. If a vendor publishes an `llms.txt` (or sitemap, or types on npm), docent routes through it under the citation contract. If they don't, fall back to WebFetch. Not a search engine, fact-checker, code fixer, or version manager — just evidence and an audit trail.
+docent trades breadth for trust. If a vendor publishes an `llms.txt` (or sitemap, or types on npm), docent routes through it under the citation contract. If they don't, fall back to WebFetch. Not a search engine, fact-checker, code fixer, or version manager — just verified patterns and the citation trail behind them.
 
 ## Trust model
 
