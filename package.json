@@ -1,7 +1,7 @@
 {
   "name": "docent",
-  "version": "0.1.0",
-  "description": "Open source MCP server that gives AI coding assistants accurate, up-to-date API docs from official llms.txt sources.",
+  "version": "1.0.0",
+  "description": "Open source MCP server that gives AI coding assistants verified, non-hallucinated patterns — live docs and types from official vendor sources.",
   "license": "MIT",
   "author": "D-K-P",
   "repository": {
@@ -32,6 +32,8 @@
     "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
+    "@babel/parser": "^7.29.3",
+    "@babel/types": "^7.29.0",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "zod": "^3.23.0"
   },

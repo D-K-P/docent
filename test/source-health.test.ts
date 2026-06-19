@@ -11,9 +11,8 @@ const registry: Registry = {
   acme: {
     name: "Acme",
     description: "x",
-    llms_txt_url: "https://docs.acme.example/llms.txt",
     approved_domains: ["docs.acme.example"],
-    source_type: "llms-txt",
+    substrates: [{ kind: "llms-txt", url: "https://docs.acme.example/llms.txt" }],
     tier: "official",
     homepage: "https://docs.acme.example",
   },

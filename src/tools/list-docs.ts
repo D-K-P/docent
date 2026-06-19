@@ -1,11 +1,11 @@
 /**
- * Tool: returns slug + name + description + homepage for each in-scope
- * doc source.
+ * Tool: returns slug + name + description + homepage + substrates for
+ * each in-scope doc source.
  *
  * No network call. The in-scope set is decided once at server start by the
  * `docent.json` loader; this function just intersects it with the registry.
  */
-import type { Registry } from "../registry.js";
+import type { Registry, SubstrateKind } from "../registry.js";
 
 export type DocSummary = {
   slug: string;
@@ -13,7 +13,7 @@ export type DocSummary = {
   description: string;
   homepage: string;
   tier: "official" | "community";
-  source_type: "llms-txt" | "sitemap";
+  substrates: SubstrateKind[];
 };
 
 export function listDocs(
@@ -30,7 +30,7 @@ export function listDocs(
         description: entry.description,
         homepage: entry.homepage,
         tier: entry.tier,
-        source_type: entry.source_type,
+        substrates: entry.substrates.map((s) => s.kind),
       };
     });
 }

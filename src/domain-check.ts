@@ -13,7 +13,10 @@
  *
  * Exact host match either way. No wildcards, no subdomain inheritance.
  * Case-insensitive on host, case-sensitive on path. Trailing dots
- * normalised. Rejects non-http(s) schemes (e.g. `javascript:`, `data:`).
+ * normalised. Only `https:` is accepted — `http:` is a cleartext
+ * downgrade vector (MITM injects content, the LLM cites it), and
+ * non-network schemes like `javascript:` / `data:` are never useful
+ * for fetching docs.
  */
 import type { ApprovedDomain } from "./registry.js";
 
@@ -54,10 +57,10 @@ export function checkDomain(
     return { ok: false, reason: `Not a valid URL: ${rawUrl}` };
   }
 
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+  if (parsed.protocol !== "https:") {
     return {
       ok: false,
-      reason: `URL scheme must be http(s), got ${parsed.protocol}`,
+      reason: `URL scheme must be https, got ${parsed.protocol}`,
     };
   }
 

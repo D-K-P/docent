@@ -33,7 +33,6 @@ export type GetPageSectionResult = {
   source: string;
   url: string;
   tier: "official" | "community";
-  source_type: "llms-txt" | "sitemap";
   fetched_at: string;
   /** Vendor-declared "page last updated" timestamp from frontmatter,
    *  when present. Same source as on get_page_outline. */
@@ -75,7 +74,8 @@ export async function getPageSection(
     throw new ToolError(
       "part_out_of_range",
       `part ${requestedPart} is out of range for "${input.heading_path}" ` +
-        `(this section has ${section.parts.length} part(s)).`,
+        `(this section has ${section.parts.length} part(s)). ` +
+        `Call get_page_section with a part between 1 and ${section.parts.length}.`,
     );
   }
   const part = section.parts[requestedPart - 1]!;
@@ -91,7 +91,6 @@ export async function getPageSection(
     source: entry.name,
     url: loaded.url,
     tier: entry.tier,
-    source_type: entry.source_type,
     fetched_at: loaded.fetchedAt.toISOString(),
     heading_path: section.heading_path,
     text: wrapped,

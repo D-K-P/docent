@@ -6,9 +6,8 @@ import type { RegistryEntry } from "../src/registry.ts";
 const fixture: RegistryEntry = {
   name: "Acme API",
   description: "test",
-  llms_txt_url: "https://acme.example/llms.txt",
   approved_domains: ["acme.example"],
-  source_type: "llms-txt",
+  substrates: [{ kind: "llms-txt", url: "https://acme.example/llms.txt" }],
   tier: "official",
   homepage: "https://acme.example",
 };

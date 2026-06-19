@@ -1,18 +1,18 @@
 /**
  * Sitemap-level pipeline: fetch sitemap.xml → injection scan → parse →
  * recurse on <sitemapindex> children → filter by approved_domains and
- * path_include / path_exclude rules → cache. Used by search_site_pages
+ * path_include / path_exclude rules → cache. Used by search_pages
  * so trust gates and caching match the index-pipeline shape.
  *
  * Recursion is single-level by design: a <sitemapindex> may point at
  * <urlset> children, but a <sitemapindex> pointing at another
  * <sitemapindex> is intentionally ignored to bound the fetch fan-out.
  */
-import type { Registry, ApprovedDomain } from "./registry.js";
+import { findSubstrate, type Registry, type ApprovedDomain } from "./registry.js";
 import { checkDomain } from "./domain-check.js";
-import { fetchText as defaultFetchText, type Fetcher } from "./fetcher.js";
+import type { Fetcher } from "./fetcher.js";
 import { parseSitemap, type SitemapUrlEntry } from "./sitemap-parser.js";
-import { fetchAndScan, resolveSource } from "./pipeline-helpers.js";
+import { fetchAndScan, makeAllowlistFetcher, resolveSource } from "./pipeline-helpers.js";
 import { ToolError } from "./tool-error.js";
 import { LruCache, type CacheLike } from "./lru.js";
 import { CACHE_CAPACITY } from "./limits.js";
@@ -77,21 +77,23 @@ export async function loadSitemap({
   inScope,
   cache,
   health,
-  fetcher = defaultFetchText,
+  fetcher,
 }: LoadSitemapInput): Promise<LoadedSitemap> {
   const { entry } = resolveSource(slug, registry, inScope);
-  const sitemapUrl = entry.sitemap_url;
-  if (!sitemapUrl) {
+  const sitemapSubstrate = findSubstrate(entry, "sitemap");
+  if (!sitemapSubstrate) {
     throw new ToolError(
       "no_sitemap_url",
-      `Source "${slug}" has no sitemap_url registered. Use search_doc_pages instead, or call list_docs to see which sources support sitemap.`,
+      `Source "${slug}" has no sitemap substrate. Call list_docs to see which sources support sitemap.`,
     );
   }
+  const sitemapUrl = sitemapSubstrate.url;
 
   const cached = cache.get(slug);
   if (cached) return cached;
 
-  const raw = await fetchAndScan(sitemapUrl, fetcher, {
+  const effectiveFetcher = fetcher ?? makeAllowlistFetcher(entry.approved_domains);
+  const raw = await fetchAndScan(sitemapUrl, effectiveFetcher, {
     kind: "index",
     slug,
     health,
@@ -111,7 +113,7 @@ export async function loadSitemap({
       eligible.map(async (child) => {
         const domainOk = checkDomain(child.loc, entry.approved_domains);
         if (!domainOk.ok) return null;
-        const childRaw = await fetchAndScan(domainOk.url.toString(), fetcher, {
+        const childRaw = await fetchAndScan(domainOk.url.toString(), effectiveFetcher, {
           kind: "index",
           slug,
           health,

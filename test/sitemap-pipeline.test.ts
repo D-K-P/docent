@@ -8,18 +8,16 @@ const registry: Registry = {
   "ai-sdk": {
     name: "Vercel AI SDK",
     description: "Test entry",
-    sitemap_url: "https://ai-sdk.dev/sitemap.xml",
     approved_domains: ["ai-sdk.dev"],
-    source_type: "sitemap",
+    substrates: [{ kind: "sitemap", url: "https://ai-sdk.dev/sitemap.xml" }],
     tier: "official",
     homepage: "https://ai-sdk.dev",
   },
   filtered: {
     name: "Filtered",
     description: "Has path filters",
-    sitemap_url: "https://example.com/sitemap.xml",
     approved_domains: ["example.com"],
-    source_type: "sitemap",
+    substrates: [{ kind: "sitemap", url: "https://example.com/sitemap.xml" }],
     tier: "official",
     homepage: "https://example.com",
     path_include: ["/docs/"],
@@ -131,14 +129,13 @@ describe("loadSitemap", () => {
     );
   });
 
-  it("rejects a slug whose registry entry has no sitemap_url", async () => {
+  it("rejects a slug whose registry entry has no sitemap substrate", async () => {
     const llmsOnly: Registry = {
       "llms-only": {
         name: "Llms Only",
         description: "x",
-        llms_txt_url: "https://llms-only.example/llms.txt",
         approved_domains: ["llms-only.example"],
-        source_type: "llms-txt",
+        substrates: [{ kind: "llms-txt", url: "https://llms-only.example/llms.txt" }],
         tier: "official",
         homepage: "https://llms-only.example",
       },
@@ -152,7 +149,7 @@ describe("loadSitemap", () => {
           cache: new Map(),
           fetcher: async () => flatSitemap,
         }),
-      /no sitemap_url/,
+      /no sitemap substrate/,
     );
   });
 

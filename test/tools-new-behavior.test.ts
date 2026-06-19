@@ -20,18 +20,16 @@ const registry: Registry = {
   acme: {
     name: "Acme API",
     description: "Test entry",
-    llms_txt_url: "https://docs.acme.example/llms.txt",
     approved_domains: ["docs.acme.example"],
-    source_type: "llms-txt",
+    substrates: [{ kind: "llms-txt", url: "https://docs.acme.example/llms.txt" }],
     tier: "official",
     homepage: "https://docs.acme.example",
   },
   "ai-sdk": {
     name: "AI SDK",
     description: "x",
-    sitemap_url: "https://ai-sdk.example/sitemap.xml",
     approved_domains: ["ai-sdk.example"],
-    source_type: "sitemap",
+    substrates: [{ kind: "sitemap", url: "https://ai-sdk.example/sitemap.xml" }],
     tier: "official",
     homepage: "https://ai-sdk.example",
   },
@@ -419,9 +417,8 @@ describe("searchPages — lazy cache enrichment", () => {
         "trigger-dev": {
           name: "Trigger.dev",
           description: "x",
-          llms_txt_url: "https://trigger.dev/docs/llms.txt",
           approved_domains: ["docs.trigger.dev"],
-          source_type: "llms-txt",
+          substrates: [{ kind: "llms-txt", url: "https://trigger.dev/docs/llms.txt" }],
           tier: "official",
           homepage: "https://trigger.dev",
         },
@@ -554,7 +551,7 @@ describe("page fetch — 404 yields suggested_recovery and marks URL dead", () =
     assert.equal(caught!.code, "fetch_failed");
     assert.ok(caught!.data?.suggested_recovery);
     const recovery = caught!.data!.suggested_recovery!;
-    assert.equal(recovery.tool, "search_doc_pages");
+    assert.equal(recovery.tool, "search_pages");
     assert.equal(recovery.args.source, "acme");
     assert.match(String(recovery.args.query), /evaluate/);
     assert.match(String(recovery.args.query), /pricing/);

@@ -16,18 +16,16 @@ const registry: Registry = {
   acme: {
     name: "Acme API",
     description: "Test entry",
-    llms_txt_url: "https://docs.acme.example/llms.txt",
     approved_domains: ["docs.acme.example"],
-    source_type: "llms-txt",
+    substrates: [{ kind: "llms-txt", url: "https://docs.acme.example/llms.txt" }],
     tier: "official",
     homepage: "https://docs.acme.example",
   },
   other: {
     name: "Other API",
     description: "Other test entry",
-    llms_txt_url: "https://other.example/llms.txt",
     approved_domains: ["other.example"],
-    source_type: "llms-txt",
+    substrates: [{ kind: "llms-txt", url: "https://other.example/llms.txt" }],
     tier: "official",
     homepage: "https://other.example",
   },
@@ -666,9 +664,8 @@ describe("searchPages", () => {
     "ai-sdk": {
       name: "Vercel AI SDK",
       description: "TS toolkit",
-      sitemap_url: "https://ai-sdk.dev/sitemap.xml",
       approved_domains: ["ai-sdk.dev"],
-      source_type: "sitemap",
+      substrates: [{ kind: "sitemap", url: "https://ai-sdk.dev/sitemap.xml" }],
       tier: "official",
       homepage: "https://ai-sdk.dev",
     },
@@ -727,12 +724,7 @@ describe("searchPages", () => {
     );
   });
 
-  it("dispatches to the llms.txt path when the source's source_type is llms-txt", async () => {
-    // search_pages now routes by source_type, so calling on an llms-txt
-    // source with a sitemap-like fetcher fetches the llms.txt URL and
-    // parses it as one. This replaces the old `no sitemap_url` rejection
-    // — that branch is unreachable now that the dispatcher picks the
-    // pipeline.
+  it("dispatches to the llms.txt path when the source has an llms-txt substrate", async () => {
     const result = await searchPages({
       slug: "acme",
       registry: sitemapRegistry,
@@ -741,7 +733,7 @@ describe("searchPages", () => {
       fetcher: async () => "# Acme\n\n## Docs\n\n- [Foo](https://docs.acme.example/foo): Foo.\n",
       query: "foo",
     });
-    assert.equal(result.source_type, "llms-txt");
     assert.equal(result.pages[0]!.title, "Foo");
+    assert.equal(result.pages[0]!.via, "llms-txt");
   });
 });

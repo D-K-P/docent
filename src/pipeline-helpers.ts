@@ -4,13 +4,32 @@
  * scan + parse + cache"; pulling the trust gates here keeps a single
  * place to read.
  */
-import type { Registry, RegistryEntry } from "./registry.js";
-import { FetchError, type Fetcher } from "./fetcher.js";
+import type { ApprovedDomain, Registry, RegistryEntry } from "./registry.js";
+import { fetchText, FetchError, type Fetcher } from "./fetcher.js";
+import { checkDomain } from "./domain-check.js";
 import { scanForInjection } from "./injection-scan.js";
 import { ToolError, type SuggestedRecovery } from "./tool-error.js";
 import type { DeadUrlSet } from "./dead-urls.js";
 import type { SourceHealth } from "./source-health.js";
 import { queryFromUrlPath } from "./url-derivation.js";
+
+/**
+ * Wraps the default fetcher with an entry-scoped redirect allowlist so
+ * 3xx hops are revalidated against the same `approved_domains` the
+ * initial URL was checked against. Defeats SSRF via a vendor open-redirect
+ * or 302 to internal infra.
+ */
+export function makeAllowlistFetcher(
+  approved: ReadonlyArray<ApprovedDomain>,
+): Fetcher {
+  return (url: string) =>
+    fetchText(url, {
+      checkRedirect: (next) => {
+        const r = checkDomain(next, approved);
+        return r.ok ? { ok: true } : { ok: false, reason: r.reason };
+      },
+    });
+}
 
 export type ResolvedSource = { entry: RegistryEntry };
 
@@ -31,7 +50,10 @@ export function resolveSource(
   }
   const entry = registry[slug];
   if (!entry) {
-    throw new ToolError("unknown_slug", `Unknown source slug: "${slug}".`);
+    throw new ToolError(
+      "unknown_slug",
+      `Unknown source slug: "${slug}". Call list_docs to see registered sources.`,
+    );
   }
   return { entry };
 }
@@ -39,7 +61,7 @@ export function resolveSource(
 /**
  * `kind` shapes the error hint when a fetch fails:
  *   - `page`  — 404 means the vendor's llms.txt advertised a stale URL,
- *               so we point the assistant at search_doc_pages.
+ *               so we point the assistant at search_pages.
  *   - `index` — 404 means the registered llms.txt / sitemap URL itself
  *               is gone; that's a registry-level issue.
  *
@@ -74,7 +96,7 @@ export async function fetchAndScan(
     throw new ToolError(
       "vendor_unreachable",
       `Source "${slug}" is marked unreachable for this session after repeated failures. ` +
-        `Try a different source, or tell the user the vendor's docs appear to be unreachable right now.`,
+        `Try a different source from list_docs, or tell the user the vendor's docs appear to be unreachable right now.`,
     );
   }
 
@@ -95,7 +117,8 @@ export async function fetchAndScan(
     const names = scan.matches.map((m) => m.pattern).join(", ");
     throw new ToolError(
       "injection_detected",
-      `Refusing to return ${url} — injection patterns detected (${names}).`,
+      `Refusing to return ${url} — injection patterns detected (${names}). ` +
+        `Don't retry this URL; try a different page from search_pages.`,
     );
   }
   return raw;
@@ -115,10 +138,10 @@ function isCountableFailure(err: unknown): boolean {
 }
 
 const STALE_PAGE_HINT =
-  "The vendor's llms.txt may advertise a stale URL — call search_doc_pages with the topic terms to find the current one.";
+  "The vendor's llms.txt may advertise a stale URL — call search_pages with the topic terms to find the current one.";
 
 const STALE_INDEX_HINT =
-  "The registered llms.txt / sitemap URL appears to be gone — file an issue or update registry.json.";
+  "The registered llms.txt / sitemap URL appears to be gone — try a different source from list_docs, or file an issue to update registry.json.";
 
 function fetchFailure(
   url: string,
@@ -131,7 +154,10 @@ function fetchFailure(
   const isMissing = status === 404 || status === 410;
 
   if (!isMissing) {
-    return new ToolError("fetch_failed", `Could not fetch ${url}: ${baseMsg}.`);
+    return new ToolError(
+      "fetch_failed",
+      `Could not fetch ${url}: ${baseMsg}. The vendor's host may be down — try again later, or fall back to a different source from list_docs.`,
+    );
   }
 
   if (kind === "index") {
@@ -158,7 +184,7 @@ function buildPageRecovery(url: string, slug: string): SuggestedRecovery | undef
   const query = queryFromUrlPath(url);
   if (!query) return undefined;
   return {
-    tool: "search_doc_pages",
+    tool: "search_pages",
     args: { source: slug, query },
     why: "Original URL 404'd; vendor likely restructured the docs. Topic terms derived from the failed URL path. The dead URL is auto-filtered from search results in this session.",
   };

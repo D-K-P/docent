@@ -9,7 +9,7 @@
  */
 import type { Registry } from "./registry.js";
 import { checkDomain } from "./domain-check.js";
-import { fetchText as defaultFetchText, type Fetcher } from "./fetcher.js";
+import type { Fetcher } from "./fetcher.js";
 import { parsePage, type ParsedPage } from "./page-parser.js";
 import {
   buildSectionTree,
@@ -17,14 +17,14 @@ import {
   type SectionTree,
 } from "./sectioner.js";
 import { ToolError } from "./tool-error.js";
-import { fetchAndScan, resolveSource } from "./pipeline-helpers.js";
+import { fetchAndScan, makeAllowlistFetcher, resolveSource } from "./pipeline-helpers.js";
 import { LruCache, type CacheLike } from "./lru.js";
 import { CACHE_CAPACITY, EMPTY_BODY_THRESHOLD, estimateTokens } from "./limits.js";
 import type { DeadUrlSet } from "./dead-urls.js";
 import type { SourceHealth } from "./source-health.js";
 
 const EMPTY_HINT =
-  "(This page returned no readable content — likely a navigation stub, a redirect target, or a section index. Pick a different URL from search_doc_pages or search_site_pages.)";
+  "(This page returned no readable content — likely a navigation stub, a redirect target, or a section index. Pick a different URL from search_pages.)";
 
 export type LoadedPage = {
   url: string;
@@ -57,7 +57,7 @@ export async function loadPage({
   cache,
   deadUrls,
   health,
-  fetcher = defaultFetchText,
+  fetcher,
 }: LoadPageInput): Promise<LoadedPage> {
   const { entry } = resolveSource(slug, registry, inScope);
 
@@ -66,7 +66,7 @@ export async function loadPage({
     throw new ToolError(
       "url_refused",
       `Refusing to fetch ${url}: ${check.reason}. ` +
-        `Only URLs on approved_domains for "${slug}" are allowed.`,
+        `Only URLs on approved_domains for "${slug}" are allowed — call search_pages with the topic terms to find a URL on the registered hosts.`,
     );
   }
 
@@ -74,7 +74,8 @@ export async function loadPage({
   const cached = cache.get(canonical);
   if (cached) return cached;
 
-  const raw = await fetchAndScan(canonical, fetcher, {
+  const effectiveFetcher = fetcher ?? makeAllowlistFetcher(entry.approved_domains);
+  const raw = await fetchAndScan(canonical, effectiveFetcher, {
     kind: "page",
     slug,
     deadUrls,

@@ -2,7 +2,7 @@
  * Derives a search query from a docs URL path. Used by the fetch_failed
  * recovery flow: when a vendor's llms.txt advertises a stale URL, we
  * synthesize a query from the URL path so suggested_recovery can ship a
- * pre-filled search_doc_pages call.
+ * pre-filled search_pages call.
  */
 
 /**
@@ -25,7 +25,7 @@ const PATH_NOISE = new Set([
 ]);
 
 /**
- * Same code-shaped delimiters search_doc_pages tokenises on, plus the
+ * Same code-shaped delimiters search_pages tokenises on, plus the
  * URL path separator. Keeping the two split rules aligned means a query
  * derived here scores well in the search index.
  */

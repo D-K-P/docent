@@ -50,6 +50,14 @@ describe("checkDomain", () => {
     assert.equal(result.ok, false);
   });
 
+  it("rejects http:// (downgrade vector — MITM injects content)", () => {
+    const result = checkDomain("http://docs.anthropic.com/", ["docs.anthropic.com"]);
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.match(result.reason, /scheme must be https/);
+    }
+  });
+
   it("rejects malformed URLs", () => {
     const result = checkDomain("not a url", ["docs.anthropic.com"]);
     assert.equal(result.ok, false);

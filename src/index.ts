@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP server entrypoint. Wires the registry, the docent.json scope filter,
- * and per-session bounded caches into six stdio-exposed tools.
+ * and per-session bounded caches into seven stdio-exposed tools.
  *
  * Stdout is reserved for the JSON-RPC protocol; all diagnostics go to stderr.
  * Set DOCENT_DEBUG=1 to log every tool invocation (input + outcome) to
@@ -21,26 +21,30 @@ import { searchPages } from "./tools/search-pages.js";
 import { getPageOutline } from "./tools/get-page-outline.js";
 import { getPageSection } from "./tools/get-page-section.js";
 import { getPageFull } from "./tools/get-page-full.js";
+import { searchCodeBlocks } from "./tools/search-code-blocks.js";
 import { createIndexCache } from "./index-pipeline.js";
 import { createPageCache } from "./page-pipeline.js";
 import { createSitemapCache } from "./sitemap-pipeline.js";
 import { createDeadUrlSet } from "./dead-urls.js";
 import { createSourceHealth } from "./source-health.js";
 import { createTelemetry, type Telemetry } from "./telemetry.js";
+import { createTypesCache } from "./types-substrate.js";
 import { ToolError } from "./tool-error.js";
 
-const VERSION = "0.1.0";
+const VERSION = "1.0.0";
 
-const SERVER_INSTRUCTIONS = `Six tools for fetching live, official docs for the libraries, APIs, and platforms a developer is building with.
+const SERVER_INSTRUCTIONS = `Seven tools for fetching live, official evidence for the libraries, APIs, and platforms a developer is building with.
 
-1. list_docs() — what's in scope. Each entry carries tier (official|community) and source_type (llms-txt|sitemap) so you can weight trust.
+1. list_docs() — what's in scope. Each entry carries tier (official|community) and substrates (llms-txt|sitemap|types) so you can weight trust.
 2. get_doc_index(source) — overview of an llms.txt source: title, summary, total pages, categories, fetched_at.
 3. search_pages(source, { query?, category?, with_excerpts? }) — find pages in any source (llms.txt or sitemap). Returns ranked candidates plus a coverage signal (strong | weak | none) so you can refuse to confabulate when the docs probably don't cover the topic. Cap auto-narrows to 5 when the top result clearly dominates, otherwise 15.
 4. get_page_outline(source, url) — title, description, frontmatter, heading tree. No body. Each entry has tokens_est and code_blocks_est.
 5. get_page_section(source, url, heading_path, { part? }) — one section's prose plus parent / siblings / children refs and a structured code_blocks array.
 6. get_page_full(source, url) — whole page. Fallback only; refused with code page_too_large above 25k tokens — use outline + section instead.
+7. search_code_blocks(source, query) — find exported symbols (functions, classes, types) in a source's published types. Sources with a types substrate only. Returns ranked symbol hits with signatures + JSDoc + citations to the live .d.ts on unpkg.
 
 Typical flow: list_docs → search_pages → get_page_outline → get_page_section.
+For "does method X exist with these params?" → search_code_blocks.
 
 # Coverage signal
 
@@ -52,7 +56,7 @@ Every search_pages response carries a \`coverage\` field:
 # Errors
 
 Errors carry a stable \`code\` field for programmatic dispatch:
-out_of_scope, unknown_slug, no_llms_txt_url, no_sitemap_url, url_refused, fetch_failed, vendor_unreachable, injection_detected, unknown_category, unknown_heading_path, part_out_of_range, missing_query_or_category, missing_query, page_too_large.
+out_of_scope, unknown_slug, no_llms_txt_url, no_sitemap_url, no_types_substrate, url_refused, fetch_failed, vendor_unreachable, injection_detected, unknown_category, unknown_heading_path, part_out_of_range, missing_query_or_category, missing_query, page_too_large.
 
 When fetch_failed reflects a 404/410 on a page, the error envelope arrives as JSON and may carry a \`suggested_recovery\` block — a pre-filled tool call you can make to recover (typically search_pages with topic terms derived from the failed URL). The dead URL is auto-filtered from search results for the rest of the session.
 
@@ -192,6 +196,7 @@ async function main() {
   const indexCache = createIndexCache();
   const pageCache = createPageCache();
   const sitemapCache = createSitemapCache();
+  const typesCache = createTypesCache();
   const deadUrls = createDeadUrlSet();
   const health = createSourceHealth();
   const telemetry = createTelemetry();
@@ -207,7 +212,7 @@ async function main() {
     {
       title: "List available doc sources",
       description:
-        "Returns every doc source in scope. Each entry: slug, name, description, homepage, tier (official|community), source_type (llms-txt|sitemap). Call first; pick a slug to feed into the other tools.",
+        "Returns every doc source in scope. Each entry: slug, name, description, homepage, tier (official|community), substrates (llms-txt|sitemap|types). Call first; pick a slug to feed into the other tools.",
     },
     adapt("list_docs", telemetry, async () => ({ docs: listDocs(registry, inScope) })),
   );
@@ -217,8 +222,8 @@ async function main() {
     {
       title: "Get doc source overview",
       description:
-        "Returns one source's title, summary, total page count, category counts, tier, source_type, and fetched_at. Read this before calling search_pages with `category`.",
-      inputSchema: { source: z.string().describe("Slug from list_docs.") },
+        "Returns one source's title, summary, total page count, category counts, tier, via, and fetched_at. Read this before calling search_pages with `category`.",
+      inputSchema: { source: z.string().min(1).max(64).describe("Slug from list_docs.") },
     },
     adapt("get_doc_index", telemetry, ({ source }: { source: string }) =>
       getDocIndex({ slug: source, registry, inScope, cache: indexCache, health }),
@@ -230,10 +235,10 @@ async function main() {
     {
       title: "Search pages in a doc source",
       description:
-        "Find pages in any registered source. Dispatches on the source's source_type (llms-txt or sitemap). Pass `query` (keywords) and/or `category` (llms.txt only). Returns ranked candidates plus a `coverage` field — strong/weak/none — so you can refuse to confabulate when the docs probably don't cover the topic. Queries split on whitespace, code-shaped separators (`.` `_` `-` `/`), and camelCase. Cap auto-narrows to 5 when the top result clearly dominates, otherwise 15. Dead URLs from this session are filtered.\n\n" +
+        "Find pages in any registered source. Iterates each source's substrates (llms-txt, sitemap, types) and merges results. Each PageHit carries a `via` tag naming its substrate. Pass `query` (keywords) and/or `category` (llms.txt only). Returns ranked candidates plus a `coverage` field — strong/weak/none — so you can refuse to confabulate when the docs probably don't cover the topic. Queries split on whitespace, code-shaped separators (`.` `_` `-` `/`), and camelCase. Cap auto-narrows to 5 when the top result clearly dominates, otherwise 15. Dead URLs from this session are filtered.\n\n" +
         "Optional `with_excerpts: true` is an Explicit Batch Fetch: it adds a one-line `enrichment.excerpt` to each result by fetching up to 5 page outlines in parallel. Adds ~1 round-trip of latency (typically 200-500ms). Default false. Use when single-call quote retrieval is worth the wait. Each enriched result is tagged `enrichment.source: \"fetch\"` (or `\"cache\"` if it was already in the page cache for free).",
       inputSchema: {
-        source: z.string().describe("Slug from list_docs."),
+        source: z.string().min(1).max(64).describe("Slug from list_docs."),
         query: z
           .string()
           .optional()
@@ -289,10 +294,14 @@ async function main() {
     {
       title: "Get page outline",
       description:
-        "Fetches one page; returns title, description, frontmatter metadata, and heading tree. NO body. Each entry has `tokens_est` and `code_blocks_est` so you can pick the right section before fetching it. Response also carries `tier`, `source_type`, `fetched_at`.",
+        "Fetches one page; returns title, description, frontmatter metadata, and heading tree. NO body. Each entry has `tokens_est` and `code_blocks_est` so you can pick the right section before fetching it. Response also carries `tier`, `fetched_at`.",
       inputSchema: {
-        source: z.string().describe("Slug from list_docs."),
-        url: z.string().url().describe("Full URL of the docs page."),
+        source: z.string().min(1).max(64).describe("Slug from list_docs."),
+        url: z
+          .string()
+          .url()
+          .refine((u) => u.startsWith("https://"), { message: "URL must use https" })
+          .describe("Full URL of the docs page."),
       },
     },
     adapt("get_page_outline", telemetry, ({ source, url }: { source: string; url: string }) =>
@@ -313,10 +322,14 @@ async function main() {
     {
       title: "Get one section of a page",
       description:
-        "Returns ONE section's prose (wrapped in <docent:doc>) plus parent / prev_sibling / next_sibling / children refs and a structured `code_blocks` array. Long sections split into 1-indexed parts; pass `part` to advance. Response also carries `tier`, `source_type`, `fetched_at`.",
+        "Returns ONE section's prose (wrapped in <docent:doc>) plus parent / prev_sibling / next_sibling / children refs and a structured `code_blocks` array. Long sections split into 1-indexed parts; pass `part` to advance. Response also carries `tier`, `fetched_at`.",
       inputSchema: {
-        source: z.string().describe("Slug from list_docs."),
-        url: z.string().url().describe("Full URL of the docs page."),
+        source: z.string().min(1).max(64).describe("Slug from list_docs."),
+        url: z
+          .string()
+          .url()
+          .refine((u) => u.startsWith("https://"), { message: "URL must use https" })
+          .describe("Full URL of the docs page."),
         heading_path: z
           .string()
           .describe("Heading breadcrumb from get_page_outline (e.g. 'AI Agent > Agent type')."),
@@ -357,14 +370,48 @@ async function main() {
   );
 
   server.registerTool(
+    "search_code_blocks",
+    {
+      title: "Search code blocks in a source's published types",
+      description:
+        "Find exported symbols (functions, classes, types, interfaces) in a source's `types` substrate (its published .d.ts files). Each hit carries the symbol name, kind, raw signature text, JSDoc one-liner, and a citation URL to the live .d.ts on unpkg at the resolved version. Use this for code-shaped questions — `does method X exist with these params?`, `show me the signature of Y` — instead of search_pages, which is for prose. Sources without a `types` substrate are refused with `no_types_substrate`; fall back to search_pages with code-block-relevant queries. Returns a coverage signal (strong/weak/none) so you can refuse if the symbol probably isn't in current types.",
+      inputSchema: {
+        source: z.string().min(1).max(64).describe("Slug from list_docs."),
+        query: z
+          .string()
+          .describe(
+            "Symbol name or keywords. Exact-name matches rank above substring matches; substring matches rank above haystack hits (signature + JSDoc text).",
+          ),
+      },
+    },
+    adapt(
+      "search_code_blocks",
+      telemetry,
+      ({ source, query }: { source: string; query: string }) =>
+        searchCodeBlocks({
+          slug: source,
+          query,
+          registry,
+          inScope,
+          typesCache,
+          health,
+        }),
+    ),
+  );
+
+  server.registerTool(
     "get_page_full",
     {
       title: "Get full page (fallback)",
       description:
         "Returns the entire page in one <docent:doc> envelope. **Fallback only** — for high-stakes verification or when section navigation has failed. Refuses with code `page_too_large` above 25k tokens; the error names the top-level headings so you can pick one with get_page_section. Prefer outline + section.",
       inputSchema: {
-        source: z.string().describe("Slug from list_docs."),
-        url: z.string().url().describe("Full URL of the docs page."),
+        source: z.string().min(1).max(64).describe("Slug from list_docs."),
+        url: z
+          .string()
+          .url()
+          .refine((u) => u.startsWith("https://"), { message: "URL must use https" })
+          .describe("Full URL of the docs page."),
       },
     },
     adapt("get_page_full", telemetry, ({ source, url }: { source: string; url: string }) =>

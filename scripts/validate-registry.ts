@@ -2,38 +2,46 @@
 /**
  * Registry health-check script. Used by `pnpm validate-registry`.
  *
- * For each entry: dispatch by source_type, GET the source URL, scan for
- * injection, run the relevant parser, fail loudly if zero entries were
- * extracted. Exits non-zero on any failure and emits a JSON `::report::`
- * line for downstream tooling.
+ * For each entry: iterate the `substrates[]` array, dispatch by kind,
+ * fetch + scan + parse the relevant artifact, fail loudly if zero
+ * entries / symbols were extracted. Exits non-zero on any failure and
+ * emits a JSON `::report::` line for downstream tooling.
  */
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
-import { loadRegistry, type RegistryEntry } from "../src/registry.ts";
+import { loadRegistry, type RegistryEntry, type Substrate } from "../src/registry.ts";
 import { fetchText, FetchError } from "../src/fetcher.ts";
 import { parseLlmsTxt } from "../src/parser.ts";
 import { parseSitemap } from "../src/sitemap-parser.ts";
 import { scanForInjection } from "../src/injection-scan.ts";
+import { loadTypesIndex, createTypesCache } from "../src/types-substrate.ts";
 
 type Failure = {
   slug: string;
+  substrate: string;
   url: string;
-  kind: "fetch" | "parse" | "injection" | "config";
+  kind: "fetch" | "parse" | "injection" | "config" | "types";
   detail: string;
 };
 
 type CheckResult =
   | { ok: true; url: string; label: string }
-  | { ok: false; url: string; failure: Omit<Failure, "slug"> };
+  | { ok: false; url: string; failure: Omit<Failure, "slug" | "substrate"> };
 
+/**
+ * Maintenance script: the registry maintainer is the trust authority,
+ * so any redirect target reachable from a registered URL is fair game
+ * to follow. Production code paths use a per-entry allowlist; this
+ * script doesn't need that bound.
+ */
 async function fetchAndScan(
   url: string,
 ): Promise<{ ok: true; body: string } | { ok: false; kind: "fetch" | "injection"; detail: string }> {
   let body: string;
   try {
-    body = await fetchText(url);
+    body = await fetchText(url, { checkRedirect: () => ({ ok: true }) });
   } catch (e) {
     const detail = e instanceof FetchError ? e.message : (e as Error).message;
     return { ok: false, kind: "fetch", detail };
@@ -95,43 +103,60 @@ async function checkSitemap(url: string): Promise<CheckResult> {
   return { ok: true, url, label };
 }
 
-async function checkEntry(slug: string, entry: RegistryEntry): Promise<CheckResult> {
-  if (entry.source_type === "llms-txt") {
-    if (!entry.llms_txt_url) {
+async function checkTypes(slug: string, npmPackage: string): Promise<CheckResult> {
+  const url = `npm:${npmPackage}`;
+  try {
+    const cache = createTypesCache();
+    const { index } = await loadTypesIndex({ slug, npmPackage, cache });
+    if (index.symbols.length === 0) {
       return {
         ok: false,
-        url: "",
-        failure: { url: "", kind: "config", detail: "missing llms_txt_url" },
+        url,
+        failure: {
+          url,
+          kind: "types",
+          detail: `types substrate produced 0 symbols for ${npmPackage}@${index.version}.`,
+        },
       };
     }
-    return checkLlmsTxt(entry.llms_txt_url);
+    return {
+      ok: true,
+      url,
+      label: `${index.symbols.length} symbols from ${npmPackage}@${index.version}`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      url,
+      failure: { url, kind: "types", detail: (err as Error).message },
+    };
   }
-  if (entry.source_type === "sitemap") {
-    if (!entry.sitemap_url) {
-      return {
-        ok: false,
-        url: "",
-        failure: { url: "", kind: "config", detail: "missing sitemap_url" },
-      };
-    }
-    return checkSitemap(entry.sitemap_url);
-  }
+}
+
+async function checkSubstrate(slug: string, sub: Substrate): Promise<CheckResult> {
+  if (sub.kind === "llms-txt") return checkLlmsTxt(sub.url);
+  if (sub.kind === "sitemap") return checkSitemap(sub.url);
+  if (sub.kind === "types") return checkTypes(slug, sub.npm);
   return {
     ok: false,
     url: "",
     failure: {
       url: "",
       kind: "config",
-      detail: `unknown source_type "${(entry as { source_type: string }).source_type}"`,
+      detail: `unknown substrate kind "${(sub as { kind: string }).kind}"`,
     },
   };
-  // Unreachable: type system guarantees entry.source_type is exhaustive.
-  void slug;
+}
+
+function substrateTarget(sub: Substrate): string {
+  if (sub.kind === "llms-txt" || sub.kind === "sitemap") return sub.url;
+  if (sub.kind === "types") return `npm:${sub.npm}`;
+  return "<unknown>";
 }
 
 type Row =
-  | { slug: string; url: string; ok: true; label: string }
-  | { slug: string; url: string; ok: false; kind: string; detail: string };
+  | { slug: string; substrate: string; url: string; ok: true; label: string }
+  | { slug: string; substrate: string; url: string; ok: false; kind: string; detail: string };
 
 function writeStatusMd(rows: Row[], when: Date): void {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -145,13 +170,15 @@ function writeStatusMd(rows: Row[], when: Date): void {
     "",
     "Generated by `pnpm validate-registry`. Don't edit by hand.",
     "",
-    "| Slug | Status | Source URL | Detail |",
-    "| --- | --- | --- | --- |",
+    "| Slug | Substrate | Status | Source | Detail |",
+    "| --- | --- | --- | --- | --- |",
   ];
   for (const r of rows) {
     const status = r.ok ? "OK" : `FAIL (${r.kind})`;
     const detail = r.ok ? r.label : r.detail.replace(/\|/g, "\\|");
-    lines.push(`| \`${r.slug}\` | ${status} | ${r.url || "—"} | ${detail} |`);
+    lines.push(
+      `| \`${r.slug}\` | \`${r.substrate}\` | ${status} | ${r.url || "—"} | ${detail} |`,
+    );
   }
   lines.push("");
   writeFileSync(path, lines.join("\n"));
@@ -162,21 +189,33 @@ async function main() {
   const failures: Failure[] = [];
   const rows: Row[] = [];
 
-  for (const [slug, entry] of Object.entries(registry)) {
-    const target =
-      entry.source_type === "llms-txt"
-        ? entry.llms_txt_url
-        : entry.sitemap_url;
-    process.stdout.write(`Checking ${slug} → ${target ?? "<no url>"} ... `);
-    const result = await checkEntry(slug, entry);
-    if (result.ok) {
-      process.stdout.write(`ok (${result.label})\n`);
-      rows.push({ slug, url: result.url, ok: true, label: result.label });
-    } else {
-      const f = result.failure;
-      process.stdout.write(`${f.kind.toUpperCase()} FAIL\n`);
-      failures.push({ slug, ...f });
-      rows.push({ slug, url: f.url, ok: false, kind: f.kind, detail: f.detail });
+  for (const [slug, entry] of Object.entries(registry) as [string, RegistryEntry][]) {
+    for (const sub of entry.substrates) {
+      const target = substrateTarget(sub);
+      process.stdout.write(`Checking ${slug} [${sub.kind}] → ${target} ... `);
+      const result = await checkSubstrate(slug, sub);
+      if (result.ok) {
+        process.stdout.write(`ok (${result.label})\n`);
+        rows.push({
+          slug,
+          substrate: sub.kind,
+          url: result.url,
+          ok: true,
+          label: result.label,
+        });
+      } else {
+        const f = result.failure;
+        process.stdout.write(`${f.kind.toUpperCase()} FAIL\n`);
+        failures.push({ slug, substrate: sub.kind, ...f });
+        rows.push({
+          slug,
+          substrate: sub.kind,
+          url: f.url,
+          ok: false,
+          kind: f.kind,
+          detail: f.detail,
+        });
+      }
     }
   }
 
@@ -185,14 +224,18 @@ async function main() {
   if (failures.length > 0) {
     process.stderr.write(`\n${failures.length} failure(s):\n`);
     for (const f of failures) {
-      process.stderr.write(`  [${f.kind}] ${f.slug} ${f.url}\n    ${f.detail}\n`);
+      process.stderr.write(`  [${f.kind}] ${f.slug} (${f.substrate}) ${f.url}\n    ${f.detail}\n`);
     }
     const report = JSON.stringify({ failures }, null, 2);
     process.stdout.write(`\n::report::${report}\n`);
     process.exit(1);
   }
 
-  process.stdout.write(`\nAll ${Object.keys(registry).length} registry entries OK.\n`);
+  const substrateCount = rows.length;
+  const slugCount = Object.keys(registry).length;
+  process.stdout.write(
+    `\nAll ${substrateCount} substrate(s) across ${slugCount} registry entries OK.\n`,
+  );
 }
 
 main().catch((e) => {
