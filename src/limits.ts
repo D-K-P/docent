@@ -1,9 +1,9 @@
 /**
  * Tunable limits shared across tools. Single source of truth for caps so
- * we don't drift between search_doc_pages and search_site_pages.
+ * we don't drift between search_pages' substrate lanes (llms-txt, sitemap).
  */
 
-/** Max ranked results returned by either search tool. */
+/** Max ranked results returned by search_pages. */
 export const MAX_SEARCH_RESULTS = 15;
 
 /**

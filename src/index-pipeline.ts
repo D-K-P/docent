@@ -1,7 +1,7 @@
 /**
  * Index-level pipeline: fetch the source's `llms.txt`, scan for injection,
  * parse it, cache the parsed result. Used by both `get_doc_index` and
- * `search_doc_pages` so the order of trust checks is identical and each
+ * `search_pages` so the order of trust checks is identical and each
  * source is fetched at most once per session.
  *
  * Mirrors the page-pipeline shape so trust gates and caching behaviour

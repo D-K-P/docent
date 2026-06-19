@@ -2,7 +2,7 @@
  * Tool: returns a structural overview of one doc source — its title,
  * summary, total page count, and the categories (top-level llms.txt
  * sections) with the number of pages in each. No page-level entries; pass
- * to search_doc_pages when you need the actual URLs.
+ * to search_pages when you need the actual URLs.
  */
 import type { Registry } from "../registry.js";
 import type { IndexEntry } from "../parser.js";

@@ -1,7 +1,7 @@
 /**
  * Sitemap-level pipeline: fetch sitemap.xml → injection scan → parse →
  * recurse on <sitemapindex> children → filter by approved_domains and
- * path_include / path_exclude rules → cache. Used by search_site_pages
+ * path_include / path_exclude rules → cache. Used by search_pages
  * so trust gates and caching match the index-pipeline shape.
  *
  * Recursion is single-level by design: a <sitemapindex> may point at
