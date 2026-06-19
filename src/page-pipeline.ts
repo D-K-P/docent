@@ -24,7 +24,7 @@ import type { DeadUrlSet } from "./dead-urls.js";
 import type { SourceHealth } from "./source-health.js";
 
 const EMPTY_HINT =
-  "(This page returned no readable content — likely a navigation stub, a redirect target, or a section index. Pick a different URL from search_doc_pages or search_site_pages.)";
+  "(This page returned no readable content — likely a navigation stub, a redirect target, or a section index. Pick a different URL from search_pages.)";
 
 export type LoadedPage = {
   url: string;

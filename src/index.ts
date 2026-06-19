@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP server entrypoint. Wires the registry, the docent.json scope filter,
- * and per-session bounded caches into six stdio-exposed tools.
+ * and per-session bounded caches into seven stdio-exposed tools.
  *
  * Stdout is reserved for the JSON-RPC protocol; all diagnostics go to stderr.
  * Set DOCENT_DEBUG=1 to log every tool invocation (input + outcome) to

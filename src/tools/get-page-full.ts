@@ -42,7 +42,7 @@ export type GetPageFullResult = {
 };
 
 const EMPTY_HINT =
-  "(This page returned no readable content — likely a navigation stub, a redirect target, or a section index. Pick a different URL from search_doc_pages.)";
+  "(This page returned no readable content — likely a navigation stub, a redirect target, or a section index. Pick a different URL from search_pages.)";
 
 export async function getPageFull(
   input: GetPageFullInput,
