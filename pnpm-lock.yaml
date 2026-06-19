@@ -8,6 +8,12 @@ importers:
 
   .:
     dependencies:
+      '@babel/parser':
+        specifier: ^7.29.3
+        version: 7.29.3
+      '@babel/types':
+        specifier: ^7.29.0
+        version: 7.29.0
       '@modelcontextprotocol/sdk':
         specifier: ^1.29.0
         version: 1.29.0(zod@3.25.76)
@@ -15,12 +21,6 @@ importers:
         specifier: ^3.23.0
         version: 3.25.76
     devDependencies:
-      '@babel/parser':
-        specifier: ^7.29.3
-        version: 7.29.3
-      '@babel/types':
-        specifier: ^7.29.0
-        version: 7.29.0
       '@types/node':
         specifier: ^20.0.0
         version: 20.19.39
